@@ -105,6 +105,29 @@ def maasdb(ensuremaasdjangodb, request, pytestconfig):
         service_layer.close()
 
 
+def _assert_no_post_commit_hooks(post_commit_hooks, stage):
+    """Fail if post-commit hooks leaked, then reset them.
+
+    Tests should not let post-commit hooks escape. The old
+    `PostCommitHooksTestMixin` asserted this around every region test; this
+    keeps that guarantee for every test using the `factory` fixture.
+    """
+    from maasserver.utils.orm import gen_description_of_hooks
+
+    try:
+        description = "\n".join(
+            gen_description_of_hooks(post_commit_hooks.hooks)
+        )
+        assert not post_commit_hooks.hooks, (
+            f"One or more post-commit tasks were present {stage}:\n"
+            + description
+        )
+    finally:
+        # The leak has been reported by now; always reset so it is not
+        # reported again and the hooks are never executed.
+        post_commit_hooks.reset()
+
+
 @pytest.fixture
 def factory(maasdb, mocker, request):
     from maasserver.utils.orm import post_commit_hooks
@@ -118,7 +141,9 @@ def factory(maasdb, mocker, request):
     # Local imports from maasserver so that pytest --help works
     from maasserver.testing.factory import factory as maasserver_factory
 
-    return maasserver_factory
+    _assert_no_post_commit_hooks(post_commit_hooks, "before this test")
+    yield maasserver_factory
+    _assert_no_post_commit_hooks(post_commit_hooks, "at the end of this test")
 
 
 @pytest.fixture
