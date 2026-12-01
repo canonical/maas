@@ -73,8 +73,7 @@ class TestRegionNetworksMonitoringService:
 
         assert (
             "Failed to update and/or record network interface configuration: "
-            "RegionController matching query does not exist"
-            in logger.output
+            "RegionController matching query does not exist" in logger.output
         )
 
     @wait_for()

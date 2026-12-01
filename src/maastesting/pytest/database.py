@@ -7,7 +7,6 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from django.conf import settings
 from postgresfixture import ClusterFixture
 import pytest
 
