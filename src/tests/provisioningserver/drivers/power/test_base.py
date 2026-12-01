@@ -212,7 +212,6 @@ class TestPowerDriverBase:
         ),
     ],
 )
-@pytest.mark.rack_reactor_guard
 class TestGetErrorMessage:
     def test_return_msg(self, exception, message):
         assert message == get_error_message(exception)

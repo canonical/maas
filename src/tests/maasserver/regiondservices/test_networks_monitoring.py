@@ -3,8 +3,6 @@
 
 """Tests for networks monitor."""
 
-from unittest import TestCase as UnittestTestCase
-
 import pytest
 from twisted.internet import reactor
 from twisted.internet.defer import Deferred, inlineCallbacks
@@ -32,13 +30,7 @@ class TestRegionNetworksMonitoringService:
     def _setup_test_helpers(self, mocker, request):
         self._mocker = mocker
         self._request = request
-        self._assertions = UnittestTestCase()
         self.mock_refresh = mocker.patch.object(services, "refresh")
-
-    def __getattr__(self, name):
-        if name.startswith("assert") or name == "fail":
-            return getattr(self._assertions, name)
-        raise AttributeError(name)
 
     def patch(self, obj, attribute=None, value=None):
         if attribute is None:
@@ -79,10 +71,10 @@ class TestRegionNetworksMonitoringService:
             service.startService()
             yield service.stopService()
 
-        self.assertIn(
+        assert (
             "Failed to update and/or record network interface configuration: "
-            "RegionController matching query does not exist",
-            logger.output,
+            "RegionController matching query does not exist"
+            in logger.output
         )
 
     @wait_for()
@@ -112,6 +104,8 @@ class TestRegionNetworksMonitoringService:
             "token_key": region_token.key,
             "token_secret": region_token.secret,
         }
-        self.assertEqual(
-            (example_url, region.system_id, region_credentials), details
-        )
+        assert (
+            example_url,
+            region.system_id,
+            region_credentials,
+        ) == details

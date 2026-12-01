@@ -3,7 +3,6 @@
 
 """Tests for reverse-DNS service."""
 
-from unittest import TestCase as UnittestTestCase
 from unittest.mock import Mock
 
 import pytest
@@ -39,7 +38,6 @@ class TestReverseDNSService(TestReverseResolveMixIn):
     ):
         self._mocker = mocker
         self._request = request
-        self._assertions = UnittestTestCase()
         self.timeout = object()
         self.resolver = self.get_mock_iresolver()
         self.lookupPointer = self.resolver.lookupPointer
@@ -54,11 +52,6 @@ class TestReverseDNSService(TestReverseResolveMixIn):
         region_controller.objects.get_running_controller.return_value = (
             self.region
         )
-
-    def __getattr__(self, name):
-        if name.startswith("assert") or name == "fail":
-            return getattr(self._assertions, name)
-        raise AttributeError(name)
 
     def patch(self, obj, attribute=None, value=None):
         if attribute is None:
@@ -79,7 +72,7 @@ class TestReverseDNSService(TestReverseResolveMixIn):
         self.set_fake_twisted_dns_reply([hostname])
         service = ReverseDNSService()
         yield service.startService()
-        self.assertEqual(self.region, service.region)
+        assert self.region == service.region
         service.stopService()
 
     @wait_for()
@@ -93,8 +86,8 @@ class TestReverseDNSService(TestReverseResolveMixIn):
         yield service.consumeNeighbourEvent("create", "%s/32" % ip)
         service.stopService()
         result = yield deferToDatabase(RDNS.objects.first)
-        self.assertEqual(ip, result.ip)
-        self.assertEqual(hostname, result.hostname)
+        assert ip == result.ip
+        assert hostname == result.hostname
 
     @wait_for()
     @inlineCallbacks
@@ -110,8 +103,8 @@ class TestReverseDNSService(TestReverseResolveMixIn):
         yield service.consumeNeighbourEvent("update", "%s/32" % ip)
         service.stopService()
         result = yield deferToDatabase(RDNS.objects.first)
-        self.assertEqual(ip, result.ip)
-        self.assertEqual(hostname2, result.hostname)
+        assert ip == result.ip
+        assert hostname2 == result.hostname
 
     @wait_for()
     @inlineCallbacks
@@ -125,7 +118,7 @@ class TestReverseDNSService(TestReverseResolveMixIn):
         yield service.consumeNeighbourEvent("delete", "%s/32" % ip)
         service.stopService()
         result = yield deferToDatabase(RDNS.objects.first)
-        self.assertIsNone(result)
+        assert result is None
 
     @wait_for()
     @inlineCallbacks
@@ -155,4 +148,4 @@ class TestReverseDNSService(TestReverseResolveMixIn):
         )
         reverseResolve.assert_called_once_with(ip)
         result = yield deferToDatabase(RDNS.objects.first)
-        self.assertIsNone(result)
+        assert result is None
