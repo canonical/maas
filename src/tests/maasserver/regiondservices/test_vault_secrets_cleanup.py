@@ -1,7 +1,6 @@
 # Copyright 2022 Canonical Ltd.  This software is licensed under the
 # GNU Affero General Public License version 3 (see the file LICENSE).
 
-from unittest import TestCase as UnittestTestCase
 from unittest.mock import call
 
 from django.db import transaction
@@ -31,13 +30,7 @@ class TestVaultSecretsCleanupService:
     @pytest.fixture(autouse=True)
     def _setup_test_helpers(self, mocker):
         self._mocker = mocker
-        self._assertions = UnittestTestCase()
         self.service = VaultSecretsCleanupService(reactor)
-
-    def __getattr__(self, name):
-        if name.startswith("assert") or name == "fail":
-            return getattr(self._assertions, name)
-        raise AttributeError(name)
 
     def patch(self, obj, attribute=None, value=None):
         if attribute is None:
@@ -83,14 +76,10 @@ class TestVaultSecretsCleanupService:
             return list(VaultSecret.objects.values_list("path", flat=True))
 
         vault_secrets = yield deferToDatabase(get_vault_secrets)
-        self.assertEqual(
-            vault_secrets,
-            ["global/rpc-shared"],
-        )
-        self.assertEqual(
-            vault_client.store,
-            {"global/rpc-shared": {"secret": "rpc-secret"}},
-        )
+        assert vault_secrets == ["global/rpc-shared"]
+        assert vault_client.store == {
+            "global/rpc-shared": {"secret": "rpc-secret"}
+        }
 
     @wait_for_reactor
     @inlineCallbacks
@@ -118,10 +107,7 @@ class TestVaultSecretsCleanupService:
             return list(VaultSecret.objects.values_list("path", flat=True))
 
         vault_secrets = yield deferToDatabase(get_vault_secrets)
-        self.assertEqual(
-            vault_secrets,
-            ["global/omapi-key"],
-        )
+        assert vault_secrets == ["global/omapi-key"]
 
     @wait_for_reactor
     @inlineCallbacks
@@ -144,7 +130,7 @@ class TestVaultSecretsCleanupService:
 
         yield deferToDatabase(self.service._run)
         yield deferToDatabase(self.service._run)
-        self.assertEqual(
-            mock_delete.mock_calls,
-            [call("global/omapi-key"), call("global/omapi-key")],
-        )
+        assert mock_delete.mock_calls == [
+            call("global/omapi-key"),
+            call("global/omapi-key"),
+        ]

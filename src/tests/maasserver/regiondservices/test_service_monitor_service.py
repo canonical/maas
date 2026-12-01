@@ -4,7 +4,6 @@
 """Tests for service monitoring in the regiond."""
 
 import random
-from unittest import TestCase as UnittestTestCase
 from unittest.mock import sentinel
 
 import pytest
@@ -41,12 +40,6 @@ class TestServiceMonitorService:
     @pytest.fixture(autouse=True)
     def _setup_test_helpers(self, mocker):
         self._mocker = mocker
-        self._assertions = UnittestTestCase()
-
-    def __getattr__(self, name):
-        if name.startswith("assert") or name == "fail":
-            return getattr(self._assertions, name)
-        raise AttributeError(name)
 
     def patch(self, obj, attribute=None, value=None):
         if attribute is None:
@@ -67,25 +60,26 @@ class TestServiceMonitorService:
 
     def test_init_sets_up_timer_correctly(self):
         monitor_service = ServiceMonitorService(sentinel.clock)
-        self.assertIs(monitor_service.clock, sentinel.clock)
-        self.assertEqual(
-            monitor_service.call, (monitor_service.monitorServices, (), {})
+        assert monitor_service.clock is sentinel.clock
+        assert monitor_service.call == (
+            monitor_service.monitorServices,
+            (),
+            {},
         )
-        self.assertEqual(monitor_service.step, 30)
+        assert monitor_service.step == 30
 
     def test_monitorServices_does_not_do_anything_in_dev_environment(self):
         # Belt-n-braces make sure we're in a development environment.
-        self.assertTrue(service_monitor_service.is_dev_environment())
+        assert service_monitor_service.is_dev_environment()
 
         monitor_service = ServiceMonitorService(Clock())
         mock_ensureServices = self.patch(service_monitor, "ensureServices")
         with TwistedLoggerFixture() as logger:
             monitor_service.monitorServices()
         mock_ensureServices.assert_not_called()
-        self.assertIn(
+        assert (
             "Skipping check of services; they're not running under the "
-            "supervision of systemd.",
-            logger.output,
+            "supervision of systemd." in logger.output
         )
 
     def test_monitorServices_calls_ensureServices(self):
@@ -110,9 +104,9 @@ class TestServiceMonitorService:
         mock_ensureServices.return_value = fail(factory.make_exception())
         with TwistedLoggerFixture() as logger:
             monitor_service.monitorServices()
-        self.assertIn(
-            "Failed to monitor services and update database.\nTraceback (most recent call last):",
-            logger.output,
+        assert (
+            "Failed to monitor services and update database.\nTraceback (most recent call last):"
+            in logger.output
         )
 
     @wait_for_reactor
@@ -142,9 +136,9 @@ class TestServiceMonitorService:
         a_service = yield deferToDatabase(
             transactional(Service.objects.get), node=region, name=service.name
         )
-        self.assertEqual(a_service.name, service.name)
-        self.assertEqual(a_service.status, SERVICE_STATUS.RUNNING)
-        self.assertEqual(a_service.status_info, "")
+        assert a_service.name == service.name
+        assert a_service.status == SERVICE_STATUS.RUNNING
+        assert a_service.status_info == ""
 
     @wait_for_reactor
     @inlineCallbacks
@@ -159,4 +153,4 @@ class TestServiceMonitorService:
         expected_services = [
             {"name": service.name, "status": "running", "status_info": ""}
         ]
-        self.assertEqual(expected_services, observed_services)
+        assert expected_services == observed_services

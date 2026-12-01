@@ -86,8 +86,10 @@ def load_initial_db_file(cluster, template_name, path):
 def connect(cluster):
     conn = cluster.connect(database="postgres")
     conn.autocommit = True
-    yield conn
-    conn.close()
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -137,8 +139,6 @@ def _set_up_template_db(
             check=True,
         )
 
-    database = settings.DATABASES["default"]
-    old_name = database["NAME"]
     close_all_connections()
     settings_name = "maasdjangotestsyncdbsettings"
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -170,7 +170,6 @@ def _set_up_template_db(
             ],
             check=True,
         )
-    database["NAME"] = old_name
 
 
 @pytest.fixture(scope="session")
