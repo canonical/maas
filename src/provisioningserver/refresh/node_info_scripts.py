@@ -29,7 +29,6 @@ COMMISSIONING_OUTPUT_NAME = "50-maas-01-commissioning"
 SUPPORT_INFO_OUTPUT_NAME = "maas-support-info"
 LSHW_OUTPUT_NAME = "maas-lshw"
 LIST_MODALIASES_OUTPUT_NAME = "maas-list-modaliases"
-GET_FRUID_DATA_OUTPUT_NAME = "maas-get-fruid-api-data"
 KERNEL_CMDLINE_OUTPUT_NAME = "maas-kernel-cmdline"
 SERIAL_PORTS_OUTPUT_NAME = "maas-serial-ports"
 LLDP_OUTPUT_NAME = "maas-capture-lldpd"
@@ -98,10 +97,6 @@ NODE_INFO_SCRIPTS = OrderedDict(
         (
             LIST_MODALIASES_OUTPUT_NAME,
             {"hook": null_hook, "run_on_controller": True},
-        ),
-        (
-            GET_FRUID_DATA_OUTPUT_NAME,
-            {"hook": null_hook, "run_on_controller": False},
         ),
         (
             KERNEL_CMDLINE_OUTPUT_NAME,
