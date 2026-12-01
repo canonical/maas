@@ -755,8 +755,19 @@ class TestRetryOnBusy:
             }
         )
 
-    def test_returns_result_without_retrying_on_success(self, mocker):
-        mock_sleep = mocker.patch.object(hmcz_module.time, "sleep")
+    @pytest.fixture
+    def mock_sleep(self, mocker):
+        """Patch `time.sleep` as hmcz resolves it.
+
+        hmcz does `import time`, so `hmcz_module.time` *is* the global time
+        module; patching `sleep` on it would replace `time.sleep` for the
+        whole process and count every unrelated caller's sleeps. Rebind the
+        `time` name inside hmcz's namespace instead.
+        """
+        fake_time = mocker.patch.object(hmcz_module, "time")
+        return fake_time.sleep
+
+    def test_returns_result_without_retrying_on_success(self, mock_sleep):
         func = Mock(return_value="ok")
 
         result = hmcz_module._retry_on_busy(
@@ -767,8 +778,7 @@ class TestRetryOnBusy:
         func.assert_called_once_with("arg", kw=1)
         mock_sleep.assert_not_called()
 
-    def test_retries_while_409_2_busy_then_succeeds(self, mocker):
-        mock_sleep = mocker.patch.object(hmcz_module.time, "sleep")
+    def test_retries_while_409_2_busy_then_succeeds(self, mock_sleep):
         func = Mock(
             side_effect=[
                 self.make_busy_error(),
@@ -786,8 +796,9 @@ class TestRetryOnBusy:
         assert mock_sleep.call_count == 2
         mock_sleep.assert_called_with(5)
 
-    def test_retries_while_409_1_not_valid_state_then_succeeds(self, mocker):
-        mock_sleep = mocker.patch.object(hmcz_module.time, "sleep")
+    def test_retries_while_409_1_not_valid_state_then_succeeds(
+        self, mock_sleep
+    ):
         func = Mock(
             side_effect=[
                 self.make_not_valid_state_error(),
@@ -805,8 +816,9 @@ class TestRetryOnBusy:
         assert mock_sleep.call_count == 2
         mock_sleep.assert_called_with(5)
 
-    def test_retries_across_mixed_409_1_and_409_2_then_succeeds(self, mocker):
-        mock_sleep = mocker.patch.object(hmcz_module.time, "sleep")
+    def test_retries_across_mixed_409_1_and_409_2_then_succeeds(
+        self, mock_sleep
+    ):
         func = Mock(
             side_effect=[
                 self.make_busy_error(),
@@ -823,8 +835,7 @@ class TestRetryOnBusy:
         assert func.call_count == 3
         assert mock_sleep.call_count == 2
 
-    def test_reraises_other_http_errors_immediately(self, mocker):
-        mock_sleep = mocker.patch.object(hmcz_module.time, "sleep")
+    def test_reraises_other_http_errors_immediately(self, mock_sleep):
         other = HTTPError({"http-status": 500, "reason": 1})
         func = Mock(side_effect=other)
 
@@ -837,8 +848,7 @@ class TestRetryOnBusy:
         func.assert_called_once()
         mock_sleep.assert_not_called()
 
-    def test_reraises_409_with_other_reason_immediately(self, mocker):
-        mock_sleep = mocker.patch.object(hmcz_module.time, "sleep")
+    def test_reraises_409_with_other_reason_immediately(self, mock_sleep):
         other = HTTPError({"http-status": 409, "reason": 3})
         func = Mock(side_effect=other)
 
@@ -851,8 +861,7 @@ class TestRetryOnBusy:
         func.assert_called_once()
         mock_sleep.assert_not_called()
 
-    def test_gives_up_and_reraises_after_max_attempts(self, mocker):
-        mock_sleep = mocker.patch.object(hmcz_module.time, "sleep")
+    def test_gives_up_and_reraises_after_max_attempts(self, mock_sleep):
         func = Mock(side_effect=self.make_busy_error())
 
         with pytest.raises(HTTPError):
@@ -866,8 +875,7 @@ class TestRetryOnBusy:
         # No sleep after the final (failing) attempt.
         assert mock_sleep.call_count == 2
 
-    def test_gives_up_and_reraises_after_max_attempts_409_1(self, mocker):
-        mock_sleep = mocker.patch.object(hmcz_module.time, "sleep")
+    def test_gives_up_and_reraises_after_max_attempts_409_1(self, mock_sleep):
         func = Mock(side_effect=self.make_not_valid_state_error())
 
         with pytest.raises(HTTPError):
