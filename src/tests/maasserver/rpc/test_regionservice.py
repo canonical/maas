@@ -34,7 +34,6 @@ from twisted.python.failure import Failure
 from twisted.python.reflect import fullyQualifiedName
 from zope.interface.verify import verifyObject
 
-from maasserver.models import RackController
 from maasserver.models.trustedsshhostkey import TrustedSshHostKey
 from maasserver.rpc import regionservice
 from maasserver.rpc.regionservice import (
@@ -78,29 +77,8 @@ wait_for_reactor = wait_for()
 @pytest.mark.usefixtures("maasdb")
 class TestRegionServer:
     @pytest.fixture(autouse=True)
-    def _setup_and_cleanup(self, request, maasdb, mocker):
+    def _setup(self, maasdb):
         load_builtin_scripts()
-        yield
-        # Clean up database state to prevent leakage between tests
-        from maasserver.models import Node, ScriptSet, TrustedSshHostKey
-
-        # Clear FK references before deleting, in the right order
-        Node.objects.filter(
-            current_commissioning_script_set__isnull=False
-        ).update(current_commissioning_script_set=None)
-        Node.objects.filter(
-            current_installation_script_set__isnull=False
-        ).update(current_installation_script_set=None)
-        Node.objects.filter(current_release_script_set__isnull=False).update(
-            current_release_script_set=None
-        )
-        Node.objects.filter(
-            current_deployment_script_set__isnull=False
-        ).update(current_deployment_script_set=None)
-        TrustedSshHostKey.objects.all().delete()
-        ScriptSet.objects.all().delete()
-        RackController.objects.all().delete()
-        Node.objects.all().delete()
 
     def test_auth_status(self):
         protocol = RegionServer()
