@@ -58,6 +58,12 @@ from tests.maasapiserver.v3.api.public.handlers.base import (
     Endpoint,
 )
 
+# TODO: (APIv3 Commissioning) Unskip these tests when `commission_machine` is moved back
+# to `MachinesHandler`.
+SKIP_UNREGISTERED_COMMISSIONING = pytest.mark.skip(
+    reason="MachineCommissioningHandler is intentionally not registered"
+)
+
 TEST_MACHINE = Machine(
     id=1,
     description="test_description",
@@ -374,6 +380,7 @@ class TestMachinesApi(ApiCommonTests):
         )
         return openfga_client_mock
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_without_body_uses_defaults(
         self,
         services_mock: Mock,
@@ -394,6 +401,7 @@ class TestMachinesApi(ApiCommonTests):
             **MachineCommissionRequest().model_dump(),
         }
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_in_pool(
         self,
         services_mock: Mock,
@@ -415,6 +423,7 @@ class TestMachinesApi(ApiCommonTests):
             0, 5
         )
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_403_without_edit_permission(
         self,
         services_mock: Mock,
@@ -435,6 +444,7 @@ class TestMachinesApi(ApiCommonTests):
         )
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_409_locked(
         self,
         services_mock: Mock,
@@ -452,6 +462,7 @@ class TestMachinesApi(ApiCommonTests):
         assert error_response.details[0].type == MACHINE_LOCKED_VIOLATION_TYPE
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_404_unknown_machine(
         self,
         services_mock: Mock,
@@ -472,6 +483,7 @@ class TestMachinesApi(ApiCommonTests):
         )
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     @pytest.mark.parametrize(
         "status",
         [
@@ -501,6 +513,7 @@ class TestMachinesApi(ApiCommonTests):
         )
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_409_active_operation(
         self,
         services_mock: Mock,
@@ -526,6 +539,7 @@ class TestMachinesApi(ApiCommonTests):
         services_mock.script_parameters.validate_commissioning_input.assert_not_awaited()
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_409_no_power_type(
         self,
         services_mock: Mock,
@@ -545,6 +559,7 @@ class TestMachinesApi(ApiCommonTests):
         )
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_409_boot_resource_unavailable(
         self,
         services_mock: Mock,
@@ -568,6 +583,7 @@ class TestMachinesApi(ApiCommonTests):
         )
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_409_no_architecture(
         self,
         services_mock: Mock,
@@ -589,6 +605,7 @@ class TestMachinesApi(ApiCommonTests):
         services_mock.boot_resources.has_commissioning_resource.assert_not_awaited()
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_validates_script_input(
         self,
         services_mock: Mock,
@@ -613,6 +630,7 @@ class TestMachinesApi(ApiCommonTests):
             script_input=script_input,
         )
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     async def test_commission_machine_422_invalid_script_input(
         self,
         services_mock: Mock,
@@ -635,6 +653,7 @@ class TestMachinesApi(ApiCommonTests):
         )
         services_mock.operations.create_accepted_operation.assert_not_awaited()
 
+    @SKIP_UNREGISTERED_COMMISSIONING
     @pytest.mark.parametrize(
         "script_input, fields",
         [
