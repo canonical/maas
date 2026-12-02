@@ -24,11 +24,7 @@ from maascommon.fields import normalise_macaddress
 from maascommon.workflows.configure import (
     CONFIGURE_RACK_CONTROLLER_WORKFLOW_NAME,
 )
-from maasserver.enum import (
-    NODE_DEVICE_BUS,
-    NODE_STATUS,
-    NODE_TYPE,
-)
+from maasserver.enum import NODE_DEVICE_BUS, NODE_STATUS, NODE_TYPE
 from maasserver.models import (
     Event,
     Interface,
