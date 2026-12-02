@@ -3546,7 +3546,7 @@ class TestProcessLXDResults(MAASServerTestCase):
         dpu = Node.objects.get(id=dpu.id)
         self.assertEqual(host.id, dpu.parent_id)
 
-    def test_rack_change_triggers_configure_agent_workflow(self):
+    def test_rack_change_triggers_configure_rack_controller_workflow(self):
         rack = factory.make_RackController()
         mock_start_workflow = self.patch(hooks_module, "start_workflow")
 
@@ -3557,7 +3557,9 @@ class TestProcessLXDResults(MAASServerTestCase):
             process_lxd_results(rack, json.dumps(lxd_output).encode(), 0)
         mock_start_workflow.assert_called_once()
 
-    def test_rack_no_change_doesnt_trigger_configure_agent_workflow(self):
+    def test_rack_no_change_doesnt_trigger_configure_rack_controller_workflow(
+        self,
+    ):
         rack = factory.make_RackController()
         mock_start_workflow = self.patch(hooks_module, "start_workflow")
 
@@ -3569,7 +3571,9 @@ class TestProcessLXDResults(MAASServerTestCase):
             process_lxd_results(rack, json.dumps(lxd_output).encode(), 0)
         mock_start_workflow.assert_called_once()
 
-    def test_rack_storage_change_doesnt_trigger_configure_agent_workflow(self):
+    def test_rack_storage_change_doesnt_trigger_configure_rack_controller_workflow(
+        self,
+    ):
         rack = factory.make_Node()
         mock_start_workflow = self.patch(hooks_module, "start_workflow")
 
@@ -3580,7 +3584,7 @@ class TestProcessLXDResults(MAASServerTestCase):
             process_lxd_results(rack, json.dumps(lxd_output).encode(), 0)
         mock_start_workflow.assert_not_called()
 
-    def test_non_rack_node_change_doesnt_trigger_configure_agent_workflow(
+    def test_non_rack_node_change_doesnt_trigger_configure_rack_controller_workflow(
         self,
     ):
         node = factory.make_Node()
@@ -3697,6 +3701,37 @@ class TestUpdateNodePhysicalBlockDevices(MAASServerTestCase):
             device.name for device in node.physicalblockdevice_set.all()
         ]
         self.assertCountEqual(device_names, created_names)
+
+    def test_updates_numa_node_of_existing_block_device(self):
+        node = factory.make_Node()
+        numa_nodes = create_numa_nodes(node)
+        _update_node_physical_block_devices(
+            node, SAMPLE_LXD_RESOURCES, numa_nodes
+        )
+        device_ids = {
+            device.serial: device.id
+            for device in node.physicalblockdevice_set.all()
+        }
+        SWAPPED_NUMA = deepcopy(SAMPLE_LXD_RESOURCES)
+        disks = SWAPPED_NUMA["storage"]["disks"]
+        disks[0]["numa_node"], disks[1]["numa_node"] = (
+            disks[1]["numa_node"],
+            disks[0]["numa_node"],
+        )
+        _update_node_physical_block_devices(node, SWAPPED_NUMA, numa_nodes)
+        self.assertEqual(
+            {
+                disk["serial"]: (
+                    device_ids[disk["serial"]],
+                    numa_nodes[disk["numa_node"]].id,
+                )
+                for disk in disks
+            },
+            {
+                device.serial: (device.id, device.numa_node_id)
+                for device in node.physicalblockdevice_set.all()
+            },
+        )
 
     def test_handles_new_block_device_in_front(self):
         # First simulate a node being commissioned with two disks. For

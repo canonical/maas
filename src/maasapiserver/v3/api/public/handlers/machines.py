@@ -296,6 +296,20 @@ class MachinesHandler(Handler):
             self_base_hyperlink=f"{V3_API_PREFIX}/machines/{system_id}/power_parameters",
         )
 
+
+class MachineCommissioningHandler(Handler):
+    """Machine commissioning API handler.
+
+    Intentionally not registered: the port of machine commissioning to
+    the v3 API is paused and incomplete. The endpoint has been moved
+    from `MachinesHandler` to avoid exposing the incomplete endpoint.
+
+    TODO: (APIv3 Commissioning) when this work is restarted, delete this
+    handler and move `commission_machine` to `MachinesHandler`.
+    """
+
+    TAGS = ["Machines"]
+
     @handler(
         path="/machines/{system_id}:commission",
         methods=["POST"],
