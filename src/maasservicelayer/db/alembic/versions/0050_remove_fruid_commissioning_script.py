@@ -27,7 +27,7 @@ def upgrade() -> None:
         "maasserver_script",
         sa.column("id"),
         sa.column("name"),
-        sa.column("default"),
+        sa.column("default", sa.Boolean()),
     )
     script_result = sa.table("maasserver_scriptresult", sa.column("script_id"))
     removed_script_ids = sa.select(script.c.id).where(
@@ -39,7 +39,11 @@ def upgrade() -> None:
             script_result.c.script_id.in_(removed_script_ids)
         )
     )
-    conn.execute(script.delete().where(script.c.id.in_(removed_script_ids)))
+    conn.execute(
+        script.delete().where(
+            script.c.name == FRUID_SCRIPT_NAME, script.c.default.is_(True)
+        )
+    )
 
 
 def downgrade() -> None:
