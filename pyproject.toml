@@ -167,6 +167,7 @@ ini_options.testpaths = [ "src/tests" ]
 
 [tool.coverage]
 run.branch = true
+run.parallel = true
 run.relative_files = true
 run.source = [ "src" ]
 paths.source = [ "src", "*/maas/src" ]
