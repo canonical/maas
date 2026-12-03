@@ -114,10 +114,14 @@ class TestWorkersService(MAASTestCase):
 
             self.assertEqual(1, len(service.workers))
             pid = list(service.workers.keys())[0]
+            original_worker = service.workers[pid]
             service.killWorker(pid)
             yield dv.get(timeout=2)
-            assert pid not in service.workers
             assert len(service.workers) == 1
+            new_worker = next(iter(service.workers.values()))
+            # the replacement worker may reuse the same pid, so compare
+            # identity rather than relying on pid uniqueness
+            assert new_worker is not original_worker
         finally:
             service.stopService()
 
@@ -143,10 +147,14 @@ class TestWorkersService(MAASTestCase):
 
             self.assertEqual(1, len(service.workers))
             pid = list(service.workers.keys())[0]
+            original_worker = service.workers[pid]
             service.termWorker(pid)
             yield dv.get(timeout=2)
-            assert pid not in service.workers
             assert len(service.workers) == 1
+            new_worker = next(iter(service.workers.values()))
+            # the replacement worker may reuse the same pid, so compare
+            # identity rather than relying on pid uniqueness
+            assert new_worker is not original_worker
         finally:
             service.stopService()
 
