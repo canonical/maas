@@ -18,6 +18,7 @@ from maasserver import urls_api as urlconf
 from maasserver.api import account as account_module
 from maasserver.api import machines as machines_module
 from maasserver.api.doc import find_api_resources
+from maasserver.auth.tests.test_auth import OpenFGAMockMixin
 from maasserver.enum import KEYS_PROTOCOL_TYPE
 from maasserver.forms.settings import INVALID_SETTING_MSG_TEMPLATE
 from maasserver.models import Config, SSHKey
@@ -575,6 +576,44 @@ class TestSSHKeyHandlers(APITestCase.ForUser):
         )
         self.assertEqual(
             http.client.BAD_REQUEST, response.status_code, response.content
+        )
+
+
+class TestSSHKeysAPIOpenFGAIntegration(OpenFGAMockMixin, APITestCase.ForUser):
+    def test_create_for_other_user_requires_can_edit_identities(self):
+        self.openfga_client.can_edit_identities.return_value = True
+        username = factory.make_name("user")
+        user = factory.make_User(username=username)
+        key_string = get_data("data/test_rsa0.pub")
+
+        response = self.client.post(
+            reverse("sshkeys_handler"),
+            data=dict(key=key_string, user=username),
+        )
+
+        self.assertEqual(http.client.CREATED, response.status_code)
+        self.assertEqual(
+            key_string, get_one(SSHKey.objects.filter(user=user)).key
+        )
+        self.openfga_client.can_edit_identities.assert_called_once_with(
+            self.user
+        )
+
+    def test_create_for_other_user_denied_without_can_edit_identities(self):
+        self.openfga_client.can_edit_identities.return_value = False
+        username = factory.make_name("user")
+        user = factory.make_User(username=username)
+        key_string = get_data("data/test_rsa0.pub")
+
+        response = self.client.post(
+            reverse("sshkeys_handler"),
+            data=dict(key=key_string, user=username),
+        )
+
+        self.assertEqual(http.client.BAD_REQUEST, response.status_code)
+        self.assertFalse(SSHKey.objects.filter(user=user).exists())
+        self.openfga_client.can_edit_identities.assert_called_once_with(
+            self.user
         )
 
 

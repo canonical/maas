@@ -50,3 +50,7 @@ def can_view_ipaddresses(user: User):
 
 def can_view_dnsrecords(user: User):
     return get_openfga_client().can_view_dnsrecords(user)
+
+
+def can_edit_identities(user: User):
+    return get_openfga_client().can_edit_identities(user)
