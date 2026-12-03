@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql import Select
 from sqlalchemy.sql.functions import count
 
+from maascommon.enums.notifications import NotificationCategoryEnum
 from maasservicelayer.builders.notifications import (
     NotificationDismissalBuilder,
 )
@@ -26,6 +27,10 @@ from maasservicelayer.utils.date import utcnow
 
 
 class NotificationsClauseFactory(ClauseFactory):
+    @classmethod
+    def with_category(cls, category: NotificationCategoryEnum) -> Clause:
+        return Clause(condition=eq(NotificationTable.c.category, category))
+
     @classmethod
     def with_user_id(cls, user_id: int) -> Clause:
         return Clause(condition=eq(NotificationTable.c.user_id, user_id))
@@ -88,8 +93,14 @@ class NotificationsRepository(BaseRepository[Notification]):
         )
 
     async def _list_with_stmt(
-        self, page: int, size: int, stmt: Select
+        self,
+        page: int,
+        size: int,
+        stmt: Select,
+        query: QuerySpec | None = None,
     ) -> ListResult[Notification]:
+        if query is not None:
+            stmt = query.enrich_stmt(stmt)
         total_stmt = select(count()).select_from(stmt.subquery())
         total = (await self.execute_stmt(total_stmt)).scalar_one()
 
@@ -106,21 +117,33 @@ class NotificationsRepository(BaseRepository[Notification]):
         )
 
     async def list_all_for_user(
-        self, page: int, size: int, user_id: int, is_admin: bool
+        self,
+        page: int,
+        size: int,
+        user_id: int,
+        is_admin: bool,
+        query: QuerySpec | None = None,
     ) -> ListResult[Notification]:
         return await self._list_with_stmt(
             page=page,
             size=size,
             stmt=self.all_notifications_for_user_stmt(user_id, is_admin),
+            query=query,
         )
 
     async def list_active_for_user(
-        self, page: int, size: int, user_id: int, is_admin: bool
+        self,
+        page: int,
+        size: int,
+        user_id: int,
+        is_admin: bool,
+        query: QuerySpec | None = None,
     ) -> ListResult[Notification]:
         return await self._list_with_stmt(
             page=page,
             size=size,
             stmt=self.active_notifications_for_user_stmt(user_id, is_admin),
+            query=query,
         )
 
     async def get_by_id_for_user(

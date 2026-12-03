@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from maascommon.enums.notifications import NotificationCategoryEnum
 from maasservicelayer.builders.notifications import NotificationBuilder
 from maasservicelayer.context import Context
+from maasservicelayer.db.filters import QuerySpec
 from maasservicelayer.db.repositories.notifications import (
     NotificationsClauseFactory,
     NotificationsRepository,
@@ -222,6 +223,72 @@ class TestNotificationsRepository:
             is_admin=test_user.is_superuser,
         )
         assert notification == active_notification_for_user
+
+    @pytest.mark.parametrize("only_active", [True, False])
+    @pytest.mark.parametrize("is_admin", [True, False])
+    async def test_list_for_user_with_category(
+        self,
+        repository: NotificationsRepository,
+        fixture: Fixture,
+        test_user: User,
+        only_active: bool,
+        is_admin: bool,
+    ) -> None:
+        matching = []
+        for i in range(2):
+            matching.append(
+                await create_test_notification_entry(
+                    fixture,
+                    ident=f"matching_{i}",
+                    users=not is_admin,
+                    admins=is_admin,
+                    category=NotificationCategoryEnum.WARNING,
+                )
+            )
+        dismissed = await create_test_notification_entry(
+            fixture,
+            ident="dismissed",
+            user_id=test_user.id,
+            category=NotificationCategoryEnum.WARNING,
+        )
+        await create_test_notification_dismissal_entry(
+            fixture, test_user.id, dismissed.id
+        )
+        await create_test_notification_entry(
+            fixture,
+            ident="other_category",
+            user_id=test_user.id,
+            category=NotificationCategoryEnum.INFO,
+        )
+        await create_test_notification_entry(
+            fixture,
+            ident="not_visible",
+            users=is_admin,
+            admins=not is_admin,
+            category=NotificationCategoryEnum.WARNING,
+        )
+        list_notifications = (
+            repository.list_active_for_user
+            if only_active
+            else repository.list_all_for_user
+        )
+        expected = list(reversed(matching))
+        if not only_active:
+            expected.insert(0, dismissed)
+        for page, notification in enumerate(expected, start=1):
+            notifications = await list_notifications(
+                page=page,
+                size=1,
+                user_id=test_user.id,
+                is_admin=is_admin,
+                query=QuerySpec(
+                    where=NotificationsClauseFactory.with_category(
+                        NotificationCategoryEnum.WARNING
+                    )
+                ),
+            )
+            assert notifications.items == [notification]
+            assert notifications.total == len(expected)
 
     async def test_get_by_id_for_user_not_found(
         self,
