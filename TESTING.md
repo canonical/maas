@@ -13,10 +13,8 @@ of the code under test (e.g. `src/maasserver/...` is tested from
 inside each first-party package; `pyproject.toml` sets
 `testpaths = ["src/tests"]`.
 
-Tests are run with `bin/pytest`. The historical nose- and
-testtools-based runners have been removed; every test is a plain
-pytest test (function or class with plain assertions), there is no
-`MAASTestCase`/`MAASServerTestCase` base class to inherit from.
+Tests are run with `bin/pytest`. Every test is a plain pytest test
+(function or class with plain assertions).
 
 ## Running tests
 
@@ -32,12 +30,9 @@ make test-py-cover                       # with coverage, see PY_COV_DIR
 worker count, seeds `MAAS_RAND_SEED`/`PYTHONHASHSEED` (see
 [Seeds](#seeds-reproducible-randomness) below), and runs the whole
 suite in one `bin/pytest -n $MAX_PROCESSES --dist=load` invocation.
-There used to be three separate legs (rack-legacy, region-legacy,
-main) kept apart because of incompatible process-wide setup
-(crochet reactor vs. Django's test runner). That carve-out no longer
-exists: the plugins in `maastesting/pytest/` now negotiate shared
-process-wide state (see [Plugins](#pytest-plugins) below), so
-everything runs as one pytest session.
+The plugins in `maastesting/pytest/` negotiate shared process-wide
+state (see [Plugins](#pytest-plugins) below), so everything runs as
+one pytest session.
 
 Coverage baselines per package live in
 `utilities/coverage-baselines/*.json` and are checked by CI; see that
@@ -163,16 +158,12 @@ transaction (committing for real) instead of the default rolled-back
 one — it flips `transaction.set_autocommit(True)` after rolling back
 whatever `maasdb` started.
 
-### Legacy/Twisted (`maastesting.pytest.legacy`)
-
 Session-scoped `_crochet_reactor` fixture starts the Twisted reactor
 exactly once via `maastesting.crochet.setup_crochet()`, installs
 bounded thread pools, and disables default database connections on
-the reactor thread. This replaces the old `MAASTwistedRunTest`/
-`run_tests_with` machinery: tests that need the reactor use
+the reactor thread. Tests that need the reactor use
 `@inlineCallbacks` plus `maastesting.crochet.wait_for(timeout=...)` to
-block the (synchronous) pytest test function on the Deferred, instead
-of a custom test-runner class.
+block the (synchronous) pytest test function on the Deferred.
 
 Two *autouse* safety nets apply to every test in the process:
 
@@ -343,15 +334,12 @@ locally; check CI output or `pytest --strict-markers` if in doubt.
 ## Writing new tests: conventions
 
 - Use plain pytest functions and `assert`, not `unittest.TestCase`
-  subclasses or `self.assertEqual(...)`. If you're porting old code,
-  drop the `TestCase` base entirely rather than keeping it around for
-  `assertRaises`/`assertEqual` — use `pytest.raises(...)` and bare
-  `assert`.
+  subclasses or `self.assertEqual(...)` — use `pytest.raises(...)` and
+  bare `assert`.
 - Get fixtures by requesting them as test arguments; avoid instance
   attributes set in a `setUp`-style method unless there's no other way
-  (some ported Twisted tests still do this because the autouse
-  `_pytest_test_helpers`-style bridge fixtures inject `self.mocker`/
-  `self.request` for historical reasons — don't copy that pattern into
+  (some Twisted tests still do this because an autouse bridge fixture
+  injects `self.mocker`/`self.request` — don't copy that pattern into
   new tests).
 - Prefer `mocker` (from `pytest-mock`) over `unittest.mock.patch` as a
   context manager/decorator; it auto-undoes patches at teardown and
