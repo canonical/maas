@@ -125,7 +125,7 @@ class TestRegisterRackController(_PytestTestCaseAdapter):
                 hostname=rack.hostname,
                 interfaces=self._interfaces_with_mac(shared_nic.mac_address),
             )
-        self.assertEqual(rack.system_id, rack_registered.system_id)
+        assert rack.system_id == rack_registered.system_id
 
     def test_prefers_hostname_over_shared_mac(self):
         other_rack = factory.make_RackController()
@@ -136,7 +136,7 @@ class TestRegisterRackController(_PytestTestCaseAdapter):
                 hostname=rack.hostname,
                 interfaces=self._interfaces_with_mac(shared_nic.mac_address),
             )
-        self.assertEqual(rack.system_id, rack_registered.system_id)
+        assert rack.system_id == rack_registered.system_id
 
     def test_find_existing_keeps_type(self):
         node_type = random.choice(
