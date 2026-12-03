@@ -4,12 +4,9 @@
 import asyncio
 from unittest.mock import Mock
 
-import pytest
-
 from maastemporalworker.workflow.utils import async_retry
 
 
-@pytest.mark.asyncio
 class TestAsyncRetry:
     def test_async_retry_retries_async_function(self):
         mock = Mock()

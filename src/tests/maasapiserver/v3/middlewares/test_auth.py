@@ -59,6 +59,8 @@ from maasservicelayer.utils.date import utcnow
 from tests.fixtures.factories.user import create_test_user
 from tests.maasapiserver.fixtures.db import Fixture
 
+TEST_JWT_KEY = "test-jwt-key-0123456789"
+
 
 def _make_user(is_superuser: bool = False) -> User:
     return User(
@@ -237,7 +239,7 @@ class TestV3AuthenticationMiddleware:
         user = await create_test_user(
             fixture, username="myuser", is_superuser=False
         )
-        valid_token = JWT.create("123", user.username, user.id)
+        valid_token = JWT.create(TEST_JWT_KEY, user.username, user.id)
         request_mock.headers = {
             "Authorization": "bearer " + valid_token.encoded
         }
@@ -250,7 +252,7 @@ class TestV3AuthenticationMiddleware:
         admin = await create_test_user(
             fixture, username="admin", is_superuser=True
         )
-        valid_admin_token = JWT.create("123", admin.username, admin.id)
+        valid_admin_token = JWT.create(TEST_JWT_KEY, admin.username, admin.id)
         request_mock.headers = {
             "Authorization": "bearer " + valid_admin_token.encoded
         }
@@ -345,7 +347,7 @@ class TestAuthenticationProvidersCache:
 
 class TestLocalAuthenticationProvider:
     async def test_dispatch(self) -> None:
-        jwt = JWT.create("123", "test", 0)
+        jwt = JWT.create(TEST_JWT_KEY, "test", 0)
         request = Mock(Request)
         request.state.services.auth = Mock(AuthService)
         request.state.services.auth.decode_and_verify_token.return_value = jwt
@@ -381,7 +383,7 @@ class TestLocalAuthenticationProvider:
     async def test_dispatch_refreshes_token(self) -> None:
         request = Mock(Request)
         user = _make_user()
-        token = JWT.create("123", user.username, user.id)
+        token = JWT.create(TEST_JWT_KEY, user.username, user.id)
         request.state.services.auth = Mock(AuthService)
         request.state.services.Users = Mock(UsersService)
         request.state.cookie_manager = Mock(EncryptedCookieManager)

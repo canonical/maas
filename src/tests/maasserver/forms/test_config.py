@@ -14,16 +14,16 @@ import maasservicelayer.models.configurations as maascommon_configuration
 import maasservicelayer.services.configurations as servicelayer_config_module
 
 
-class TestOptionForm(ConfigForm):
+class StubOptionForm(ConfigForm):
     field1 = forms.CharField(label="Field 1", max_length=10)
     field2 = forms.BooleanField(label="Field 2", required=False)
 
 
-class TestValidOptionForm(ConfigForm):
+class StubValidOptionForm(ConfigForm):
     maas_name = forms.CharField(label="Field 1", max_length=10)
 
 
-class TestCompositeForm(ConfigForm):
+class StubCompositeForm(ConfigForm):
     config_fields = ["maas_name"]
 
     maas_name = forms.CharField(label="Field 1", max_length=10)
@@ -54,7 +54,7 @@ class TestConfigForm(MAASServerTestCase):
         request = HttpRequest()
         request.user = factory.make_User()
         value = factory.make_string(10)
-        form = TestValidOptionForm({"maas_name": value})
+        form = StubValidOptionForm({"maas_name": value})
         result = form.save(endpoint, request)
 
         self.assertTrue(result, form._errors)
@@ -63,7 +63,7 @@ class TestConfigForm(MAASServerTestCase):
     def test_form_rejects_unknown_settings(self):
         value = factory.make_string(10)
         value2 = factory.make_string(10)
-        form = TestOptionForm({"field1": value, "field2": value2})
+        form = StubOptionForm({"field1": value, "field2": value2})
         valid = form.is_valid()
 
         self.assertFalse(valid, form._errors)
@@ -75,7 +75,7 @@ class TestConfigForm(MAASServerTestCase):
         request = HttpRequest()
         request.user = factory.make_User()
         value_too_long = factory.make_string(20)
-        form = TestOptionForm({"field1": value_too_long, "field2": False})
+        form = StubOptionForm({"field1": value_too_long, "field2": False})
         result = form.save(endpoint, request)
 
         self.assertFalse(result, form._errors)
@@ -86,7 +86,7 @@ class TestConfigForm(MAASServerTestCase):
     def test_form_loads_initial_values(self):
         value = factory.make_string()
         Config.objects.set_config("field1", value)
-        form = TestOptionForm()
+        form = StubOptionForm()
 
         self.assertEqual({"field1": value}, form.initial)
 
@@ -97,7 +97,7 @@ class TestConfigForm(MAASServerTestCase):
             "ConfigFactory",
             value=self._get_factory_config_stub("field1", value),
         )
-        form = TestOptionForm()
+        form = StubOptionForm()
         self.assertEqual({"field1": value}, form.initial)
 
     def test_validates_composite_form(self):
@@ -106,7 +106,7 @@ class TestConfigForm(MAASServerTestCase):
         request.user = factory.make_User()
         value1 = factory.make_string(5)
         value2 = factory.make_string(5)
-        form = TestCompositeForm(
+        form = StubCompositeForm(
             {"maas_name": value1, "non_config_field": value2}
         )
         result = form.save(endpoint, request)
