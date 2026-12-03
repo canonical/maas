@@ -6,7 +6,6 @@ import random
 from unittest.mock import MagicMock
 
 from maasserver import openfga
-from maasserver.auth.tests.test_auth import OpenFGAMockMixin
 from maasserver.enum import INTERFACE_TYPE
 from maasserver.models.vlan import VLAN
 from maasserver.testing.factory import factory
@@ -18,6 +17,7 @@ from maasserver.websockets.base import (
     HandlerValidationError,
 )
 from maasserver.websockets.handlers.vlan import VLANHandler
+from tests.maasserver.auth.test_auth import OpenFGAMockMixin
 
 
 class TestVLANHandler(MAASServerTestCase):

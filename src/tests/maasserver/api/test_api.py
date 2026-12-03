@@ -18,7 +18,6 @@ from maasserver import urls_api as urlconf
 from maasserver.api import account as account_module
 from maasserver.api import machines as machines_module
 from maasserver.api.doc import find_api_resources
-from maasserver.auth.tests.test_auth import OpenFGAMockMixin
 from maasserver.enum import KEYS_PROTOCOL_TYPE
 from maasserver.forms.settings import INVALID_SETTING_MSG_TEMPLATE
 from maasserver.models import Config, SSHKey
@@ -37,6 +36,7 @@ from maasserver.utils.orm import get_one
 from maasservicelayer.exceptions.catalog import ValidationException
 import maasservicelayer.services.sshkeys as servicelayer_sshkeys
 from maastesting.testcase import MAASTestCase
+from tests.maasserver.auth.test_auth import OpenFGAMockMixin
 
 
 class TestResourceURIs(MAASTestCase):
