@@ -10,7 +10,7 @@ To deploy and configure high availability Charmed MAAS with Terraform, see [Char
 
 The following configuration connects to MAAS, creates a fabric, a subnet, a reserved IP range and a tag, and lists the machines MAAS knows about.
 
-```terraform
+```text
 terraform {
   required_providers {
     maas = {
