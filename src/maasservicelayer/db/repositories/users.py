@@ -63,6 +63,25 @@ class UserClauseFactory(ClauseFactory):
         return Clause(condition=eq(UserTable.c.username, username))
 
     @classmethod
+    def with_username_or_email(cls, username_or_email: str) -> Clause:
+        return UserClauseFactory.or_clauses(
+            [
+                Clause(
+                    condition=eq(
+                        func.lower(UserTable.c.username),
+                        func.lower(username_or_email),
+                    )
+                ),
+                Clause(
+                    condition=eq(
+                        func.lower(UserTable.c.email),
+                        func.lower(username_or_email),
+                    )
+                ),
+            ]
+        )
+
+    @classmethod
     def with_username_or_email_like(
         cls, username_or_email_like: str
     ) -> Clause:
