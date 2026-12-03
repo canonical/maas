@@ -9,6 +9,7 @@ from maascommon.openfga.base import MAASResourceEntitlement
 from maasservicelayer.context import Context
 from maasservicelayer.db.filters import QuerySpec
 from maasservicelayer.db.repositories.notifications import (
+    NotificationsClauseFactory,
     NotificationsRepository,
 )
 from maasservicelayer.exceptions.catalog import (
@@ -79,38 +80,62 @@ class TestNotificationsService:
     def auth_user(self) -> AuthenticatedUser:
         return AuthenticatedUser(id=1, username="foo")
 
+    @pytest.mark.parametrize(
+        "query",
+        [
+            None,
+            QuerySpec(
+                where=NotificationsClauseFactory.with_category(
+                    NotificationCategoryEnum.WARNING
+                )
+            ),
+        ],
+    )
     async def test_list_all_for_user(
         self,
         notifications_repo_mock: Mock,
         notifications_service: NotificationsService,
         auth_user: AuthenticatedUser,
+        query: QuerySpec | None,
     ) -> None:
         notifications_service.openfga_tuples_service.get_client.return_value = AsyncOpenFGAClientMock(
             {MAASResourceEntitlement.CAN_VIEW_NOTIFICATIONS}
         )
         notifications_repo_mock.list_all_for_user.return_value = []
         await notifications_service.list_all_for_user(
-            page=1, size=2, user=auth_user
+            page=1, size=2, user=auth_user, query=query
         )
         notifications_repo_mock.list_all_for_user.assert_called_once_with(
-            page=1, size=2, user_id=auth_user.id, is_admin=True
+            page=1, size=2, user_id=auth_user.id, is_admin=True, query=query
         )
 
+    @pytest.mark.parametrize(
+        "query",
+        [
+            None,
+            QuerySpec(
+                where=NotificationsClauseFactory.with_category(
+                    NotificationCategoryEnum.WARNING
+                )
+            ),
+        ],
+    )
     async def test_list_active_for_user(
         self,
         notifications_repo_mock: Mock,
         notifications_service: NotificationsService,
         auth_user: AuthenticatedUser,
+        query: QuerySpec | None,
     ) -> None:
         notifications_service.openfga_tuples_service.get_client.return_value = AsyncOpenFGAClientMock(
             {MAASResourceEntitlement.CAN_VIEW_NOTIFICATIONS}
         )
         notifications_repo_mock.list_active_for_user.return_value = []
         await notifications_service.list_active_for_user(
-            page=1, size=2, user=auth_user
+            page=1, size=2, user=auth_user, query=query
         )
         notifications_repo_mock.list_active_for_user.assert_called_once_with(
-            page=1, size=2, user_id=auth_user.id, is_admin=True
+            page=1, size=2, user_id=auth_user.id, is_admin=True, query=query
         )
 
     async def test_get_by_id_for_user(

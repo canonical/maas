@@ -39,7 +39,11 @@ class NotificationsService(
         self.openfga_tuples_service = openfga_tuples_service
 
     async def list_all_for_user(
-        self, page: int, size: int, user: AuthenticatedUser
+        self,
+        page: int,
+        size: int,
+        user: AuthenticatedUser,
+        query: QuerySpec | None = None,
     ) -> ListResult[Notification]:
         return await self.repository.list_all_for_user(
             page=page,
@@ -48,10 +52,15 @@ class NotificationsService(
             is_admin=await self.openfga_tuples_service.get_client().can_view_notifications(
                 user.id
             ),
+            query=query,
         )
 
     async def list_active_for_user(
-        self, page: int, size: int, user: AuthenticatedUser
+        self,
+        page: int,
+        size: int,
+        user: AuthenticatedUser,
+        query: QuerySpec | None = None,
     ) -> ListResult[Notification]:
         return await self.repository.list_active_for_user(
             page=page,
@@ -60,6 +69,7 @@ class NotificationsService(
             is_admin=await self.openfga_tuples_service.get_client().can_view_notifications(
                 user.id
             ),
+            query=query,
         )
 
     async def get_by_id_for_user(
