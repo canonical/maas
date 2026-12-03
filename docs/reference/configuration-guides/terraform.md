@@ -1,86 +1,86 @@
 # Terraform
 
-To use MAAS with [Terraform](https://www.terraform.io/), a [provider is available](https://github.com/maas/terraform-provider-maas). This guide gives an overview of data sources and resources accessible via this provider, without delving into the mechanics of Terraform or the MAAS Terraform provider.
+[Terraform](https://www.terraform.io/) lets you describe MAAS infrastructure, such as fabrics, subnets, IP ranges and tags, as code. Keeping that configuration in version control makes your MAAS infrastructure reviewable, repeatable across MAAS instances, and easy to roll back.
 
-The MAAS Terraform provider enables management of MAAS resources via Terraform's CRUD tool. Each section in this document provides definitions and usage examples. For more about Terraform, consult the [Terraform documentation](https://www.terraform.io/intro) or various [available tutorials](https://learn.hashicorp.com/collections/terraform/aws-get-started).
+To manage MAAS with Terraform, use the [MAAS Terraform provider](https://github.com/canonical/terraform-provider-maas), which also hosts the source code, examples and issue tracker. This guide shows a complete example configuration. For the full list of resources and data sources, their arguments, and their attributes, see the [provider documentation](https://registry.terraform.io/providers/canonical/maas/latest/docs).
 
-## API linkages
+To deploy and configure high availability Charmed MAAS with Terraform, see [Charmed MAAS Terraform Deployment](/reference/configuration-guides/charmed-maas-terraform-deployment.md).
 
-To connect MAAS with Terraform, you'll need both a standard HCL provider block and a provider API block. The former requires at least:
+## Example configuration
 
-- A `source` element: "maas/maas".
-- A `version` element: "~>1.0".
+The following configuration connects to MAAS, creates a fabric, a subnet, a reserved IP range and a tag, and lists the machines MAAS knows about.
 
-Here's what the provider block might look like:
-
-```text
+```terraform
 terraform {
   required_providers {
     maas = {
-      source  = "maas/maas"
-      version = "~>1.0"
+      source  = "canonical/maas"
+      version = "~> 2.10"
     }
   }
 }
-```
 
-The provider API block includes credentials for MAAS access:
-
-- API version
-- API key
-- API URL
-
-Example:
-
-```text
+# Credentials can also come from the MAAS_API_URL and MAAS_API_KEY environment variables.
 provider "maas" {
-  api_version = "2.0"
-  api_key = "<YOUR API KEY>"
-  api_url = "http://127.0.0.1:5240/MAAS"
+  api_url = "http://<maas-host>:5240/MAAS"
+  api_key = "<api-key>"
+}
+
+# Create a fabric. MAAS automatically adds an untagged VLAN (VID 0) to it.
+resource "maas_fabric" "demo" {
+  name = "demo-fabric"
+}
+
+# Data source: look up the untagged VLAN that MAAS created on the new fabric.
+data "maas_vlan" "untagged" {
+  fabric = maas_fabric.demo.id
+  vlan   = 0
+}
+
+# Create a subnet on that VLAN.
+resource "maas_subnet" "demo" {
+  name       = "demo-subnet"
+  cidr       = "10.90.0.0/24"
+  fabric     = maas_fabric.demo.id
+  vlan       = data.maas_vlan.untagged.vlan
+  gateway_ip = "10.90.0.1"
+}
+
+# Reserve part of the subnet so MAAS never assigns those addresses.
+resource "maas_subnet_ip_range" "reserved" {
+  subnet   = maas_subnet.demo.id
+  type     = "reserved"
+  start_ip = "10.90.0.1"
+  end_ip   = "10.90.0.19"
+  comment  = "Reserved for network infrastructure"
+}
+
+# Create a tag that can be applied to machines.
+resource "maas_tag" "demo" {
+  name    = "demo"
+  comment = "Machines managed by Terraform"
+}
+
+# Data source: list every machine MAAS knows about.
+data "maas_machines" "all" {}
+
+output "machine_hostnames" {
+  value = [for m in data.maas_machines.all.machines : m.hostname]
 }
 ```
 
-## Data sources
+## Provider configuration
 
-The MAAS Terraform provider offers three main data sources focused on networking:
+Replace the placeholders in the `provider` block with values for your MAAS installation:
 
-- Fabrics
-- Subnets
-- VLANs
+- `api_url`: the URL of your MAAS API, in the form `http://<maas-host>:5240/MAAS`, where `<maas-host>` is the IP address or hostname of a region controller.
+- `api_key`: a MAAS API key for the user Terraform acts as. Generate or retrieve one with `sudo maas apikey --username <username>` on a region controller, or from the MAAS UI.
 
-Each data source comes with an HCL block that manages its corresponding MAAS element.
+Instead of setting these in the configuration, you can supply them through the `MAAS_API_URL` and `MAAS_API_KEY` environment variables. This keeps the API key out of version control.
 
-## *Fabrics*
+## Resources and data sources
 
-The `fabric` data source reveals minimal details, usually the fabric ID:
+The example uses both kinds of provider objects:
 
-```text
-data "maas_fabric" "default" {
-  name = "maas"
-}
-```
-
-## *Subnets*
-
-The `subnet` data source provides extensive attributes for an existing MAAS subnet. To declare one:
-
-```text
-data "maas_subnet" "vid10" {
-  cidr = "10.10.0.0/16"
-}
-```
-
-## *VLANs*
-
-The `VLAN` data source focuses on an existing MAAS VLAN. For instance:
-
-```text
-data "maas_vlan" "vid10" {
-  fabric = data.maas_fabric.default.id
-  vlan = 10
-}
-```
-
-## Resources
-
-For full details, refer to the [Terraform HCL documentation](https://www.terraform.io/language).
+- **Resources** (`resource` blocks), such as `maas_fabric`, `maas_subnet`, `maas_subnet_ip_range` and `maas_tag`, create and manage MAAS objects. Terraform creates, updates and deletes them to match your configuration.
+- **Data sources** (`data` blocks), such as `maas_vlan` and `maas_machines`, read existing MAAS objects without managing them.
