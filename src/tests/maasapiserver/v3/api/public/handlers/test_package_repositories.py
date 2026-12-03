@@ -370,6 +370,7 @@ class TestPackageRepositoriesApi(ApiCommonTests):
         client = mocked_api_client_user_with_permissions(
             MAASResourceEntitlement.CAN_EDIT_GLOBAL_ENTITIES,
         )
+        services_mock.package_repositories = Mock(PackageRepositoriesService)
         create_request = {
             "name": "test-main",
             "key": "whatever",
