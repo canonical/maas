@@ -11,7 +11,6 @@ from maasserver.fields import NodeChoiceField, SpecifierOrModelChoiceField
 from maasserver.forms import MAASModelForm
 from maasserver.models import Fabric, RackController, Service, Space
 from maasserver.models.vlan import VLAN
-from maasserver.permissions import NodePermission
 
 
 class VLANForm(MAASModelForm):
@@ -42,8 +41,6 @@ class VLANForm(MAASModelForm):
             "space",
             "fabric",
         )
-        permission_create = NodePermission.admin
-        permission_edit = NodePermission.admin
 
     def __init__(self, *args, **kwargs):
         self.fabric = kwargs.pop("fabric", None)

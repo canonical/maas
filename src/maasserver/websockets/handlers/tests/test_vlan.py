@@ -6,6 +6,7 @@ import random
 from unittest.mock import MagicMock
 
 from maasserver import openfga
+from maasserver.auth.tests.test_auth import OpenFGAMockMixin
 from maasserver.enum import INTERFACE_TYPE
 from maasserver.models.vlan import VLAN
 from maasserver.testing.factory import factory
@@ -544,6 +545,36 @@ class TestVLANHandlerConfigureDHCP(MAASServerTestCase):
         vlan = reload_object(vlan)
         self.assertTrue(vlan.dhcp_on)
         self.assertEqual(rack, vlan.primary_rack)
+
+
+class TestVLANHandlerOpenFGAIntegration(OpenFGAMockMixin, MAASServerTestCase):
+    def test_create_uses_global_entity_edit_permission(self):
+        self.openfga_client.can_edit_global_entities.return_value = True
+        user = factory.make_User()
+        fabric = factory.make_Fabric()
+        handler = VLANHandler(user, {}, None)
+
+        handler.create({"fabric": fabric.id, "vid": 123})
+
+        self.openfga_client.can_edit_global_entities.assert_called_once_with(
+            user
+        )
+
+    def test_create_is_denied_without_global_entity_edit_permission(self):
+        self.openfga_client.can_edit_global_entities.return_value = False
+        user = factory.make_User()
+        fabric = factory.make_Fabric()
+        handler = VLANHandler(user, {}, None)
+
+        self.assertRaises(
+            HandlerPermissionError,
+            handler.create,
+            {"fabric": fabric.id, "vid": 123},
+        )
+
+        self.openfga_client.can_edit_global_entities.assert_called_once_with(
+            user
+        )
 
 
 class TestVLANHandlerViewPermission(MAASServerTestCase):
