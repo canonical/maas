@@ -65,6 +65,14 @@ class TestUserClauseFactory:
             == "auth_user.username = 'testuser'"
         )
 
+    def test_with_username_or_email(self) -> None:
+        clause = UserClauseFactory.with_username_or_email("Foo@Example.com")
+        assert str(
+            clause.condition.compile(compile_kwargs={"literal_binds": True})
+        ) == (
+            "lower(auth_user.username) = lower('Foo@Example.com') OR lower(auth_user.email) = lower('Foo@Example.com')"
+        )
+
     def test_with_username_or_email_like(self) -> None:
         clause = UserClauseFactory.with_username_or_email_like(
             username_or_email_like="foo"
@@ -414,6 +422,36 @@ class TestUsersRepository:
         )
         assert users_list.total == num_results
         assert len(users_list.items) == num_results
+
+    async def test_with_username_or_email_does_not_match_substrings(
+        self,
+        db_connection: AsyncConnection,
+        fixture: Fixture,
+    ) -> None:
+        brian = await create_test_user(
+            fixture, username="brian@example.com", email="brian@example.com"
+        )
+        users_repository = UsersRepository(Context(connection=db_connection))
+
+        assert (
+            await users_repository.get_one(
+                query=QuerySpec(
+                    where=UserClauseFactory.with_username_or_email(
+                        "ian@example.com"
+                    )
+                )
+            )
+            is None
+        )
+        found = await users_repository.get_one(
+            query=QuerySpec(
+                where=UserClauseFactory.with_username_or_email(
+                    "Brian@Example.com"
+                )
+            )
+        )
+        assert found is not None
+        assert found.id == brian.id
 
     async def test_list_statistics_filter_by_ids(
         self,
