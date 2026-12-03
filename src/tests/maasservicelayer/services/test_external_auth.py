@@ -1421,9 +1421,7 @@ class TestExternalOAuthService(ServiceCommonTests):
         )
         service_instance.users_service.get_or_create.assert_awaited_once_with(
             query=QuerySpec(
-                UserClauseFactory.with_username_or_email_like(
-                    "user@example.com"
-                )
+                UserClauseFactory.with_username_or_email("user@example.com")
             ),
             builder=UserBuilder(
                 username="user@example.com",
@@ -1518,9 +1516,7 @@ class TestExternalOAuthService(ServiceCommonTests):
         )
         service_instance.users_service.get_or_create.assert_awaited_once_with(
             query=QuerySpec(
-                UserClauseFactory.with_username_or_email_like(
-                    "user@example.com"
-                )
+                UserClauseFactory.with_username_or_email("user@example.com")
             ),
             builder=UserBuilder(
                 username="user@example.com",
