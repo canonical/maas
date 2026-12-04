@@ -4,6 +4,14 @@
 
 This section recaps the release history of MAAS version 3.4.
 
+### MAAS 3.4.12 has been released
+
+We are happy to announce that MAAS 3.4.12 has been released, with the following bug fixes:
+
+- [2169714](https://bugs.launchpad.net/bugs/2169714): Performance issue in Node.save() calling \_remove_orphaned_bmcs()
+
+**Note:** An LXD regression introduced between versions `5.0.6-7fc3b36` and `5.0.11-e42d773` can cause intermittent commissioning timeouts for LXD virtual machines running on baremetal MAAS hosts. If commissioning failures occur in baremetal environments, the recommended workaround is to temporarily downgrade LXD to revision 38800 (`5.0.6-7fc3b36`) and hold it at that revision. This issue will be investigated separately from the MAAS release.
+
 ### MAAS 3.4.11 has been released
 
 We are happy to announce that MAAS 3.4.11 has been released, with the following bug fixes:
