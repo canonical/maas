@@ -16,7 +16,6 @@ from maasserver.enum import (
     INTERFACE_TYPE,
     IPADDRESS_TYPE,
     NODE_DEVICE_BUS,
-    NODE_METADATA,
     NODE_STATUS,
     PARTITION_TABLE_TYPE,
 )
@@ -69,7 +68,6 @@ from metadataserver.builtin_scripts.hooks import (
     process_lxd_results,
     retag_node_for_hardware_by_modalias,
     update_node_devices,
-    update_node_fruid_metadata,
     update_node_network_information,
 )
 from metadataserver.enum import (
@@ -1863,63 +1861,6 @@ class TestCreateMetadataByModalias(MAASServerTestCase):
         create_metadata_by_modalias(node, self.modaliases, 0)
         tags = set(node.tags.all().values_list("name", flat=True))
         self.assertEqual(self.expected_tags, tags)
-
-
-class TestUpdateFruidMetadata(MAASServerTestCase):
-    # This is an actual response returned by a Facebook Wedge 100.
-    SAMPLE_RESPONSE = b"""
-{
-  "Actions": [],
-  "Resources": [],
-  "Information": {
-
-    "Assembled At": "Accton",
-    "CRC8": "0x3f",
-    "Extended MAC Address Size": "128",
-    "Extended MAC Base": "A8:2B:B5:2F:FD:32",
-    "Facebook PCB Part Number": "142-000001-38",
-    "Facebook PCBA Part Number": "NP3-ZZ7632-02",
-    "Local MAC": "A8:2B:B5:2F:FD:31",
-    "Location on Fabric": "WEDGE100",
-    "ODM PCBA Part Number": "NP3ZZ7632025",
-    "ODM PCBA Serial Number": "AH19058615",
-    "PCB Manufacturer": "ISU",
-    "Product Asset Tag": "",
-    "Product Name": "Wedge100ACFO",
-    "Product Part Number": "76-32055A",
-    "Product Production State": "4",
-    "Product Serial Number": "AH19058615",
-    "Product Sub-Version": "1",
-    "Product Version": "1",
-    "System Assembly Part Number": "CP3-ZZ7632-05",
-    "System Manufacturer": "Accton",
-    "System Manufacturing Date": "05-16-17",
-    "Version": "1"
-  }
-}
-    """
-
-    def test_no_output_creates_no_metadata(self):
-        node = factory.make_Node()
-        update_node_fruid_metadata(node, b"", 0)
-
-        metadata = node.get_metadata()
-        self.assertEqual({}, metadata)
-
-    def test_parsed_values(self):
-        node = factory.make_Node()
-        update_node_fruid_metadata(node, self.SAMPLE_RESPONSE, 0)
-
-        metadata = node.get_metadata()
-        self.assertEqual(
-            {
-                NODE_METADATA.PHYSICAL_MODEL_NAME: "Wedge100ACFO",
-                NODE_METADATA.PHYSICAL_SERIAL_NUM: "AH19058615",
-                NODE_METADATA.PHYSICAL_HARDWARE_REV: "1",
-                NODE_METADATA.PHYSICAL_MFG_NAME: "Accton",
-            },
-            metadata,
-        )
 
 
 class TestProcessLXDResultsTransactional(MAASTransactionServerTestCase):

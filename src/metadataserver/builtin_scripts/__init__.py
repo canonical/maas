@@ -17,7 +17,6 @@ from provisioningserver.refresh.node_info_scripts import (
     COMMISSIONING_OUTPUT_NAME,
     CURTIN_INSTALL,
     DHCP_EXPLORE_OUTPUT_NAME,
-    GET_FRUID_DATA_OUTPUT_NAME,
     KERNEL_CMDLINE_OUTPUT_NAME,
     LIST_MODALIASES_OUTPUT_NAME,
     LLDP_INSTALL_OUTPUT_NAME,
@@ -91,10 +90,6 @@ BUILTIN_SCRIPTS = [
     BuiltinScript(
         name=LIST_MODALIASES_OUTPUT_NAME,
         filename=LIST_MODALIASES_OUTPUT_NAME,
-    ),
-    BuiltinScript(
-        name=GET_FRUID_DATA_OUTPUT_NAME,
-        filename=GET_FRUID_DATA_OUTPUT_NAME,
     ),
     BuiltinScript(
         name=KERNEL_CMDLINE_OUTPUT_NAME,

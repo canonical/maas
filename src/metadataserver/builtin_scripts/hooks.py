@@ -24,12 +24,7 @@ from maascommon.fields import normalise_macaddress
 from maascommon.workflows.configure import (
     CONFIGURE_RACK_CONTROLLER_WORKFLOW_NAME,
 )
-from maasserver.enum import (
-    NODE_DEVICE_BUS,
-    NODE_METADATA,
-    NODE_STATUS,
-    NODE_TYPE,
-)
+from maasserver.enum import NODE_DEVICE_BUS, NODE_STATUS, NODE_TYPE
 from maasserver.models import (
     Event,
     Interface,
@@ -59,7 +54,6 @@ from metadataserver.enum import HARDWARE_SYNC_ACTIONS, HARDWARE_TYPE
 from provisioningserver.events import EVENT_TYPES
 from provisioningserver.refresh.node_info_scripts import (
     COMMISSIONING_OUTPUT_NAME,
-    GET_FRUID_DATA_OUTPUT_NAME,
     KERNEL_CMDLINE_OUTPUT_NAME,
     LIST_MODALIASES_OUTPUT_NAME,
     NODE_INFO_SCRIPTS,
@@ -1316,29 +1310,6 @@ def add_switch_vendor_model_tags(node, vendor, model):
         )
 
 
-def update_node_fruid_metadata(node, output: bytes, exit_status):
-    try:
-        data = json.loads(output.decode("utf-8"))
-    except json.decoder.JSONDecodeError:
-        return
-
-    # Attempt to map metadata provided by Facebook Wedge 100 FRUID API
-    # to SNMP OID-like metadata describing physical nodes (see
-    # http://www.ietf.org/rfc/rfc2737.txt).
-    key_name_map = {
-        "Product Name": NODE_METADATA.PHYSICAL_MODEL_NAME,
-        "Product Serial Number": NODE_METADATA.PHYSICAL_SERIAL_NUM,
-        "Product Version": NODE_METADATA.PHYSICAL_HARDWARE_REV,
-        "System Manufacturer": NODE_METADATA.PHYSICAL_MFG_NAME,
-    }
-    info = data.get("Information", {})
-    for fruid_key, node_key in key_name_map.items():
-        if fruid_key in info:
-            NodeMetadata.objects.update_or_create(
-                node=node, key=node_key, defaults={"value": info[fruid_key]}
-            )
-
-
 def detect_switch_vendor_model(dmi_data):
     # This is based on:
     #    https://github.com/lool/sonic-snap/blob/master/common/id-switch
@@ -1644,9 +1615,6 @@ def _link_dpu(node):
 
 
 # Register the post processing hooks.
-NODE_INFO_SCRIPTS[GET_FRUID_DATA_OUTPUT_NAME]["hook"] = (
-    update_node_fruid_metadata
-)
 NODE_INFO_SCRIPTS[LIST_MODALIASES_OUTPUT_NAME]["hook"] = (
     create_metadata_by_modalias
 )

@@ -15,15 +15,13 @@ Administrators can specify other ephemeral boot images.  The region controller t
 
 ## Built-in commissioning scripts
 
-MAAS extracts six built-in commissioning scripts from the MAAS database and runs them in parallel:
+MAAS extracts five built-in commissioning scripts from the MAAS database and runs them in parallel:
 
 - **maas-support-info:** gathers information that helps to identify and characterize the machine for debugging purposes.
 
 - **maas-lshw:** pulls BIOS and vendor info, and generates user-defined tags for later use.
 
 - **maas-list-modaliases:** identifies the available hardware modules.
-
-- **maas-get-fruid-api-data:** gathers hardware information for Facebook Wedge systems.
 
 - **maas-serial-ports:** finds the available serial ports.
 
