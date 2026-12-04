@@ -9083,7 +9083,7 @@ COPY openfga.tuple (store, object_type, object_id, relation, _user, user_type, u
 --
 
 COPY public.alembic_version (version_num) FROM stdin;
-0049
+0051
 \.
 
 
@@ -16776,7 +16776,7 @@ ALTER TABLE ONLY public.maasserver_oidcrevokedtoken
 --
 
 ALTER TABLE ONLY public.maasserver_oidcrevokedtoken
-    ADD CONSTRAINT maasserver_oidcrevokedtoken_user_email_fkey FOREIGN KEY (user_email) REFERENCES public.auth_user(username) DEFERRABLE INITIALLY DEFERRED;
+    ADD CONSTRAINT maasserver_oidcrevokedtoken_user_email_fkey FOREIGN KEY (user_email) REFERENCES public.auth_user(username) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 
 --
