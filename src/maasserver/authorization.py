@@ -93,3 +93,7 @@ def can_view_dnsrecords(user: User):
     if rbac.is_enabled():
         return user.is_superuser
     return get_openfga_client().can_view_dnsrecords(user)
+
+
+def can_edit_identities(user: User):
+    return get_openfga_client().can_edit_identities(user)
