@@ -3,8 +3,8 @@
 
 """Remove the Wedge FRUID commissioning script and its results.
 
-Revision ID: 0050
-Revises: 0049
+Revision ID: 0052
+Revises: 0051
 Create Date: 2026-12-01 20:06:00.000000+00:00
 """
 
@@ -13,8 +13,8 @@ from typing import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0050"
-down_revision: str | None = "0049"
+revision: str = "0052"
+down_revision: str | None = "0051"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
