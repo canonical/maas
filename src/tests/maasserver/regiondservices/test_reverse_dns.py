@@ -5,6 +5,7 @@
 
 from unittest.mock import Mock
 
+import pytest
 from twisted.internet import defer
 from twisted.internet.defer import inlineCallbacks
 
@@ -12,28 +13,57 @@ from maasserver.models import RDNS
 from maasserver.regiondservices import reverse_dns as reverse_dns_module
 from maasserver.regiondservices.reverse_dns import ReverseDNSService
 from maasserver.testing.factory import factory
-from maasserver.testing.testcase import MAASTransactionServerTestCase
 from maasserver.utils.threads import deferToDatabase
 from maastesting.crochet import wait_for
+import provisioningserver.utils.network as network_module
 from provisioningserver.utils.testing import callWithServiceRunning
-from provisioningserver.utils.tests.test_network import TestReverseResolveMixIn
+from tests.provisioningserver.utils.test_network import TestReverseResolveMixIn
 
 
-class TestReverseDNSService(
-    TestReverseResolveMixIn, MAASTransactionServerTestCase
-):
+@pytest.mark.allow_transactions
+@pytest.mark.usefixtures(
+    "maasdb", "transactional_maasdb", "maas_region_test", "factory"
+)
+class TestReverseDNSService(TestReverseResolveMixIn):
     """Tests for `RegionNetworksMonitoringService`."""
 
-    def setUp(self):
-        super().setUp()
+    @pytest.fixture(autouse=True)
+    def _setup_test_helpers(
+        self,
+        maasdb,
+        transactional_maasdb,
+        maas_region_test,
+        mocker,
+        request,
+    ):
+        self._mocker = mocker
+        self._request = request
+        self.timeout = object()
+        self.resolver = self.get_mock_iresolver()
+        self.lookupPointer = self.resolver.lookupPointer
+        self.getResolver = mocker.patch.object(network_module, "getResolver")
+        self.getResolver.return_value = self.resolver
         self.region = factory.make_RegionRackController()
-        # This is so get_running_controller() works properly.
-        RegionController = self.patch(reverse_dns_module, "RegionController")
-        RegionController.objects = Mock()
-        RegionController.objects.get_running_controller = Mock()
-        RegionController.objects.get_running_controller.return_value = (
+        region_controller = mocker.patch.object(
+            reverse_dns_module, "RegionController"
+        )
+        region_controller.objects = Mock()
+        region_controller.objects.get_running_controller = Mock()
+        region_controller.objects.get_running_controller.return_value = (
             self.region
         )
+
+    def patch(self, obj, attribute=None, value=None):
+        if attribute is None:
+            return self._mocker.patch(obj)
+        if value is None:
+            return self._mocker.patch.object(obj, attribute)
+        return self._mocker.patch.object(obj, attribute, value)
+
+    def useFixture(self, fixture):
+        fixture.setUp()
+        self._request.addfinalizer(fixture.cleanUp)
+        return fixture
 
     @wait_for()
     @inlineCallbacks
@@ -42,7 +72,7 @@ class TestReverseDNSService(
         self.set_fake_twisted_dns_reply([hostname])
         service = ReverseDNSService()
         yield service.startService()
-        self.assertEqual(self.region, service.region)
+        assert self.region == service.region
         service.stopService()
 
     @wait_for()
@@ -56,8 +86,8 @@ class TestReverseDNSService(
         yield service.consumeNeighbourEvent("create", "%s/32" % ip)
         service.stopService()
         result = yield deferToDatabase(RDNS.objects.first)
-        self.assertEqual(ip, result.ip)
-        self.assertEqual(hostname, result.hostname)
+        assert ip == result.ip
+        assert hostname == result.hostname
 
     @wait_for()
     @inlineCallbacks
@@ -73,8 +103,8 @@ class TestReverseDNSService(
         yield service.consumeNeighbourEvent("update", "%s/32" % ip)
         service.stopService()
         result = yield deferToDatabase(RDNS.objects.first)
-        self.assertEqual(ip, result.ip)
-        self.assertEqual(hostname2, result.hostname)
+        assert ip == result.ip
+        assert hostname2 == result.hostname
 
     @wait_for()
     @inlineCallbacks
@@ -88,7 +118,7 @@ class TestReverseDNSService(
         yield service.consumeNeighbourEvent("delete", "%s/32" % ip)
         service.stopService()
         result = yield deferToDatabase(RDNS.objects.first)
-        self.assertIsNone(result)
+        assert result is None
 
     @wait_for()
     @inlineCallbacks
@@ -118,4 +148,4 @@ class TestReverseDNSService(
         )
         reverseResolve.assert_called_once_with(ip)
         result = yield deferToDatabase(RDNS.objects.first)
-        self.assertIsNone(result)
+        assert result is None

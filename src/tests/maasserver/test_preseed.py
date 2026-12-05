@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from django.conf import settings
 from django.urls import reverse
 from packaging.version import parse
+import pytest
 import yaml
 
 from maascommon.osystem import (
@@ -91,20 +92,44 @@ from maasserver.testing.architecture import make_usable_architecture
 from maasserver.testing.config import RegionConfigurationFixture
 from maasserver.testing.factory import factory
 from maasserver.testing.osystems import make_usable_osystem
-from maasserver.testing.testcase import (
-    MAASServerTestCase,
-    MAASTransactionServerTestCase,
-)
+from maasserver.testing.testclient import MAASSensibleClient
 from maasserver.third_party_drivers import DriversConfig
 from maasserver.utils.curtin import curtin_supports_webhook_events
 from maastesting.http import make_HttpRequest
-from maastesting.testcase import MAASTestCase
 from provisioningserver.utils.enum import map_enum
 
 
-class BootImageHelperMixin:
-    def setUp(self):
-        super().setUp()
+class _TestCaseAdapter:
+    """Adapt a plain pytest class for helpers given a `TestCase` object.
+
+    Only the `patch` and `addCleanup` methods expected by legacy test
+    helpers (e.g. `make_usable_architecture`) are provided; test bodies
+    should use the `mocker` fixture directly.
+    """
+
+    _mocker = None
+    _request = None
+
+    @pytest.fixture(autouse=True)
+    def _testcase_adapter(self, mocker, request):
+        self._mocker = mocker
+        self._request = request
+
+    def patch(self, obj, attribute=None, value=sentinel.unset):
+        """Patch `obj.attribute` with `value` (a mock if unspecified)."""
+        if value is sentinel.unset:
+            return self._mocker.patch.object(obj, attribute)
+        else:
+            return self._mocker.patch.object(obj, attribute, value)
+
+    def addCleanup(self, func, *args, **kwargs):
+        """Call `func(*args, **kwargs)` once the test has finished."""
+        self._request.addfinalizer(lambda: func(*args, **kwargs))
+
+
+class BootImageHelperMixin(_TestCaseAdapter):
+    @pytest.fixture(autouse=True)
+    def _boot_image_helper(self, maasdb, mock_openfga):
         self.region = factory.make_RegionController()
         self.rack_controller = factory.make_RackController()
         configs = Config.objects.get_configs(
@@ -173,7 +198,7 @@ class BootImageHelperMixin:
         )
 
 
-class TestGetNetlocAndPath(MAASServerTestCase):
+class TestGetNetlocAndPath:
     """Tests for `get_netloc_and_path`."""
 
     def test_get_netloc_and_path(self):
@@ -188,10 +213,11 @@ class TestGetNetlocAndPath(MAASServerTestCase):
         ]
         inputs = [input for input, _ in input_and_results]
         results = [result for _, result in input_and_results]
-        self.assertEqual(results, list(map(get_netloc_and_path, inputs)))
+        assert results == list(map(get_netloc_and_path, inputs))
 
 
-class TestGetPreseedFilenames(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestGetPreseedFilenames:
     """Tests for `get_preseed_filenames`."""
 
     def test_returns_filenames(self):
@@ -201,35 +227,27 @@ class TestGetPreseedFilenames(MAASServerTestCase):
         release = factory.make_string()
         node = factory.make_Node(hostname=hostname)
         arch, subarch = node.split_arch()
-        self.assertSequenceEqual(
-            [
-                f"{prefix}_{osystem}_{arch}_{subarch}_{release}_{hostname}",
-                f"{prefix}_{osystem}_{arch}_{subarch}_{release}",
-                f"{prefix}_{osystem}_{arch}_{subarch}",
-                f"{prefix}_{osystem}_{arch}",
-                f"{prefix}_{osystem}",
-                prefix,
-                "generic",
-            ],
-            list(
-                get_preseed_filenames(
-                    node, prefix, osystem, release, default=True
-                )
-            ),
+        assert [
+            f"{prefix}_{osystem}_{arch}_{subarch}_{release}_{hostname}",
+            f"{prefix}_{osystem}_{arch}_{subarch}_{release}",
+            f"{prefix}_{osystem}_{arch}_{subarch}",
+            f"{prefix}_{osystem}_{arch}",
+            f"{prefix}_{osystem}",
+            prefix,
+            "generic",
+        ] == list(
+            get_preseed_filenames(node, prefix, osystem, release, default=True)
         )
 
     def test_returns_limited_filenames_if_node_is_None(self):
         osystem = factory.make_string()
         release = factory.make_string()
         prefix = factory.make_string()
-        self.assertSequenceEqual(
-            [
-                f"{prefix}_{osystem}_{release}",
-                f"{prefix}_{osystem}",
-                prefix,
-            ],
-            list(get_preseed_filenames(None, prefix, osystem, release)),
-        )
+        assert [
+            f"{prefix}_{osystem}_{release}",
+            f"{prefix}_{osystem}",
+            prefix,
+        ] == list(get_preseed_filenames(None, prefix, osystem, release))
 
     def test_supports_empty_prefix(self):
         hostname = factory.make_string()
@@ -237,16 +255,13 @@ class TestGetPreseedFilenames(MAASServerTestCase):
         release = factory.make_string()
         node = factory.make_Node(hostname=hostname)
         arch, subarch = node.split_arch()
-        self.assertSequenceEqual(
-            [
-                f"{osystem}_{arch}_{subarch}_{release}_{hostname}",
-                f"{osystem}_{arch}_{subarch}_{release}",
-                f"{osystem}_{arch}_{subarch}",
-                f"{osystem}_{arch}",
-                osystem,
-            ],
-            list(get_preseed_filenames(node, "", osystem, release)),
-        )
+        assert [
+            f"{osystem}_{arch}_{subarch}_{release}_{hostname}",
+            f"{osystem}_{arch}_{subarch}_{release}",
+            f"{osystem}_{arch}_{subarch}",
+            f"{osystem}_{arch}",
+            osystem,
+        ] == list(get_preseed_filenames(node, "", osystem, release))
 
     def test_returns_list_without_default(self):
         # If default=False is passed to get_preseed_filenames, the
@@ -256,11 +271,11 @@ class TestGetPreseedFilenames(MAASServerTestCase):
         prefix = factory.make_string()
         release = factory.make_string()
         node = factory.make_Node(hostname=hostname)
-        self.assertSequenceEqual(
-            "generic",
-            list(get_preseed_filenames(node, prefix, release, default=True))[
-                -1
-            ],
+        assert (
+            "generic"
+            == list(
+                get_preseed_filenames(node, prefix, release, default=True)
+            )[-1]
         )
 
     def test_returns_list_with_default(self):
@@ -271,11 +286,11 @@ class TestGetPreseedFilenames(MAASServerTestCase):
         prefix = factory.make_string()
         release = factory.make_string()
         node = factory.make_Node(hostname=hostname)
-        self.assertSequenceEqual(
-            prefix,
-            list(get_preseed_filenames(node, prefix, release, default=False))[
-                -1
-            ],
+        assert (
+            prefix
+            == list(
+                get_preseed_filenames(node, prefix, release, default=False)
+            )[-1]
         )
 
     def test_returns_backward_compatible_name_for_ubuntu_without_prefix(self):
@@ -286,20 +301,17 @@ class TestGetPreseedFilenames(MAASServerTestCase):
         release = factory.make_string()
         node = factory.make_Node(hostname=hostname)
         arch, subarch = node.split_arch()
-        self.assertSequenceEqual(
-            [
-                f"{osystem}_{arch}_{subarch}_{release}_{hostname}",
-                f"{arch}_{subarch}_{release}_{hostname}",
-                f"{osystem}_{arch}_{subarch}_{release}",
-                f"{arch}_{subarch}_{release}",
-                f"{osystem}_{arch}_{subarch}",
-                f"{arch}_{subarch}",
-                f"{osystem}_{arch}",
-                arch,
-                osystem,
-            ],
-            list(get_preseed_filenames(node, "", osystem, release)),
-        )
+        assert [
+            f"{osystem}_{arch}_{subarch}_{release}_{hostname}",
+            f"{arch}_{subarch}_{release}_{hostname}",
+            f"{osystem}_{arch}_{subarch}_{release}",
+            f"{arch}_{subarch}_{release}",
+            f"{osystem}_{arch}_{subarch}",
+            f"{arch}_{subarch}",
+            f"{osystem}_{arch}",
+            arch,
+            osystem,
+        ] == list(get_preseed_filenames(node, "", osystem, release))
 
     def test_returns_backward_compatible_name_for_ubuntu_with_prefix(self):
         # If the OS is Ubuntu, also include backward-compatible filenames.
@@ -310,75 +322,82 @@ class TestGetPreseedFilenames(MAASServerTestCase):
         node = factory.make_Node(hostname=hostname)
         arch, subarch = node.split_arch()
         prefix = factory.make_string()
-        self.assertSequenceEqual(
-            [
-                "%s_%s_%s_%s_%s_%s"
-                % (prefix, osystem, arch, subarch, release, hostname),
-                f"{prefix}_{arch}_{subarch}_{release}_{hostname}",
-                f"{prefix}_{osystem}_{arch}_{subarch}_{release}",
-                f"{prefix}_{arch}_{subarch}_{release}",
-                f"{prefix}_{osystem}_{arch}_{subarch}",
-                f"{prefix}_{arch}_{subarch}",
-                f"{prefix}_{osystem}_{arch}",
-                f"{prefix}_{arch}",
-                f"{prefix}_{osystem}",
-                "%s" % prefix,
-            ],
-            list(get_preseed_filenames(node, prefix, osystem, release)),
-        )
+        assert [
+            "%s_%s_%s_%s_%s_%s"
+            % (prefix, osystem, arch, subarch, release, hostname),
+            f"{prefix}_{arch}_{subarch}_{release}_{hostname}",
+            f"{prefix}_{osystem}_{arch}_{subarch}_{release}",
+            f"{prefix}_{arch}_{subarch}_{release}",
+            f"{prefix}_{osystem}_{arch}_{subarch}",
+            f"{prefix}_{arch}_{subarch}",
+            f"{prefix}_{osystem}_{arch}",
+            f"{prefix}_{arch}",
+            f"{prefix}_{osystem}",
+            "%s" % prefix,
+        ] == list(get_preseed_filenames(node, prefix, osystem, release))
 
 
-class TestConfiguration(MAASServerTestCase):
+class TestConfiguration:
     """Test for correct configuration of the preseed component."""
 
     def test_setting_defined(self):
         for location in settings.PRESEED_TEMPLATE_LOCATIONS:
-            self.assertIsInstance(location, str)
+            assert isinstance(location, str)
 
 
-class TestGetPreseedTemplate(MAASServerTestCase):
+class TestGetPreseedTemplate:
     """Tests for `get_preseed_template`."""
 
-    def test_get_preseed_template_returns_None_if_no_template_locations(self):
+    def test_get_preseed_template_returns_None_if_no_template_locations(
+        self, mocker
+    ):
         # get_preseed_template() returns None when no template locations are
         # defined.
-        self.patch(settings, "PRESEED_TEMPLATE_LOCATIONS", [])
-        self.assertEqual(
-            (None, None),
-            get_preseed_template(
-                (factory.make_string(), factory.make_string())
-            ),
+        mocker.patch.object(settings, "PRESEED_TEMPLATE_LOCATIONS", [])
+        assert (None, None) == get_preseed_template(
+            (factory.make_string(), factory.make_string())
         )
 
-    def test_get_preseed_template_returns_None_when_no_filenames(self):
+    def test_get_preseed_template_returns_None_when_no_filenames(
+        self, mocker, tmp_path
+    ):
         # get_preseed_template() returns None when no filenames are passed in.
-        self.patch(settings, "PRESEED_TEMPLATE_LOCATIONS", [self.make_dir()])
-        self.assertEqual((None, None), get_preseed_template(()))
+        mocker.patch.object(
+            settings, "PRESEED_TEMPLATE_LOCATIONS", [str(tmp_path)]
+        )
+        assert (None, None) == get_preseed_template(())
 
-    def test_get_preseed_template_find_template_in_first_location(self):
+    def test_get_preseed_template_find_template_in_first_location(
+        self, mocker, tmp_path
+    ):
         template_content = factory.make_string()
-        template_path = self.make_file(contents=template_content)
+        template_path = os.path.join(tmp_path, factory.make_name("template"))
+        with open(template_path, "w", encoding="utf-8") as stream:
+            stream.write(template_content)
         template_filename = os.path.basename(template_path)
-        locations = [os.path.dirname(template_path), self.make_dir()]
-        self.patch(settings, "PRESEED_TEMPLATE_LOCATIONS", locations)
-        self.assertEqual(
-            (template_path, template_content),
-            get_preseed_template([template_filename]),
+        locations = [os.path.dirname(template_path), str(tmp_path)]
+        mocker.patch.object(settings, "PRESEED_TEMPLATE_LOCATIONS", locations)
+        assert (template_path, template_content) == get_preseed_template(
+            [template_filename]
         )
 
-    def test_get_preseed_template_find_template_in_last_location(self):
+    def test_get_preseed_template_find_template_in_last_location(
+        self, mocker, tmp_path
+    ):
         template_content = factory.make_string()
-        template_path = self.make_file(contents=template_content)
+        template_path = os.path.join(tmp_path, factory.make_name("template"))
+        with open(template_path, "w", encoding="utf-8") as stream:
+            stream.write(template_content)
         template_filename = os.path.basename(template_path)
-        locations = [self.make_dir(), os.path.dirname(template_path)]
-        self.patch(settings, "PRESEED_TEMPLATE_LOCATIONS", locations)
-        self.assertEqual(
-            (template_path, template_content),
-            get_preseed_template([template_filename]),
+        locations = [str(tmp_path), os.path.dirname(template_path)]
+        mocker.patch.object(settings, "PRESEED_TEMPLATE_LOCATIONS", locations)
+        assert (template_path, template_content) == get_preseed_template(
+            [template_filename]
         )
 
 
-class TestGetCustomImageDependencyValidation(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestGetCustomImageDependencyValidation:
     """Tests for 'get_custom_image_dependency_validation"""
 
     def test_validation_for_custom_ubuntu(self):
@@ -413,7 +432,7 @@ class TestGetCustomImageDependencyValidation(MAASServerTestCase):
                 'netplan info || (echo "netplan not detected, MAAS will not be able to configure this machine properly" && exit 1)',
             ],
         }
-        self.assertEqual(validation, expected)
+        assert validation == expected
 
     def test_validation_for_custom_centos(self):
         distro_series = factory.make_name("centos7")
@@ -439,7 +458,7 @@ class TestGetCustomImageDependencyValidation(MAASServerTestCase):
                 'cloud-init --version || (echo "cloud-init not detected, MAAS will not be able to configure this machine properly" && exit 1)',
             ],
         }
-        self.assertEqual(validation, expected)
+        assert validation == expected
 
     def test_validation_for_custom_rhel(self):
         distro_series = factory.make_name("rhel8")
@@ -465,7 +484,7 @@ class TestGetCustomImageDependencyValidation(MAASServerTestCase):
                 'cloud-init --version || (echo "cloud-init not detected, MAAS will not be able to configure this machine properly" && exit 1)',
             ],
         }
-        self.assertEqual(validation, expected)
+        assert validation == expected
 
     def test_validation_for_non_custom(self):
         boot_resource = factory.make_BootResource(
@@ -477,8 +496,9 @@ class TestGetCustomImageDependencyValidation(MAASServerTestCase):
             osystem="ubuntu",
             distro_series="focal",
         )
-        self.assertIsNone(
+        assert (
             get_custom_image_dependency_validation(machine, boot_resource.name)
+            is None
         )
 
     def test_validation_for_linuxes(self):
@@ -496,12 +516,14 @@ class TestGetCustomImageDependencyValidation(MAASServerTestCase):
             )
             machine.distro_series = distro_series
             machine.save()
-            self.assertIsNotNone(
+            assert (
                 get_custom_image_dependency_validation(machine, osystem)
+                is not None
             )
 
 
-class TestGetBaseOsystemSeries(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestGetBaseOsystemSeries(_TestCaseAdapter):
     def test_resolves_base_image_of_image_uploaded_with_custom_prefix(self):
         architecture = make_usable_architecture(self)
         name = factory.make_name("image")
@@ -516,24 +538,25 @@ class TestGetBaseOsystemSeries(MAASServerTestCase):
                 "base_image": base_image,
             }
         )
-        self.assertTrue(form.is_valid(), form._errors)
+        assert form.is_valid(), form._errors
         form.save()
         machine = factory.make_Machine(
             architecture=architecture, osystem="custom", distro_series=name
         )
 
-        self.assertEqual(
-            tuple(base_image.split("/")), get_base_osystem_series(machine)
-        )
+        assert tuple(base_image.split("/")) == get_base_osystem_series(machine)
 
 
-class TestLoadPreseedTemplate(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestLoadPreseedTemplate:
     """Tests for `load_preseed_template`."""
 
-    def setUp(self):
-        super().setUp()
-        self.location = self.make_dir()
-        self.patch(settings, "PRESEED_TEMPLATE_LOCATIONS", [self.location])
+    @pytest.fixture(autouse=True)
+    def _setup(self, mocker, tmp_path):
+        self.location = str(tmp_path)
+        mocker.patch.object(
+            settings, "PRESEED_TEMPLATE_LOCATIONS", [self.location]
+        )
 
     def create_template(self, location, name, content=None):
         # Create a tempita template in the given `self.location` with the
@@ -553,17 +576,13 @@ class TestLoadPreseedTemplate(MAASServerTestCase):
         self.create_template(self.location, name)
         node = factory.make_Node()
         template = load_preseed_template(node, name)
-        self.assertIsInstance(template, PreseedTemplate)
+        assert isinstance(template, PreseedTemplate)
 
     def test_load_preseed_template_raises_if_no_template(self):
         node = factory.make_Node()
         unknown_template_name = factory.make_string()
-        self.assertRaises(
-            TemplateNotFoundError,
-            load_preseed_template,
-            node,
-            unknown_template_name,
-        )
+        with pytest.raises(TemplateNotFoundError):
+            load_preseed_template(node, unknown_template_name)
 
     def test_load_preseed_template_generic_lookup(self):
         # The template lookup method ends up picking up a template named
@@ -571,7 +590,7 @@ class TestLoadPreseedTemplate(MAASServerTestCase):
         content = self.create_template(self.location, GENERIC_FILENAME)
         node = factory.make_Node(hostname=factory.make_string())
         template = load_preseed_template(node, factory.make_string())
-        self.assertEqual(content, template.substitute())
+        assert content == template.substitute()
 
     def test_load_preseed_template_prefix_lookup(self):
         # 2nd last in the hierarchy is a template named 'prefix'.
@@ -584,7 +603,7 @@ class TestLoadPreseedTemplate(MAASServerTestCase):
         content = self.create_template(self.location, prefix)
         node = factory.make_Node(hostname=factory.make_string())
         template = load_preseed_template(node, prefix)
-        self.assertEqual(content, template.substitute())
+        assert content == template.substitute()
 
     def test_load_preseed_template_node_specific_lookup(self):
         # At the top of the lookup hierarchy is a template specific to this
@@ -607,7 +626,7 @@ class TestLoadPreseedTemplate(MAASServerTestCase):
         # Create the node-specific template.
         content = self.create_template(self.location, node_template_name)
         template = load_preseed_template(node, prefix, osystem, release)
-        self.assertEqual(content, template.substitute())
+        assert content == template.substitute()
 
     def test_load_preseed_template_with_inherits(self):
         # A preseed file can "inherit" from another file.
@@ -621,7 +640,7 @@ class TestLoadPreseedTemplate(MAASServerTestCase):
         )
         node = factory.make_Node()
         template = load_preseed_template(node, prefix)
-        self.assertEqual(master_content, template.substitute())
+        assert master_content == template.substitute()
 
     def test_load_preseed_template_parent_lookup_doesnt_include_default(self):
         # The lookup for parent templates does not include the default
@@ -636,10 +655,12 @@ class TestLoadPreseedTemplate(MAASServerTestCase):
         self.create_template(self.location, prefix, preseed_content)
         node = factory.make_Node()
         template = load_preseed_template(node, prefix)
-        self.assertRaises(TemplateNotFoundError, template.substitute)
+        with pytest.raises(TemplateNotFoundError):
+            template.substitute()
 
 
-class TestPreseedContext(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestPreseedContext:
     """Tests for `get_preseed_context`."""
 
     def add_main_archive(self, url, arches=PackageRepository.MAIN_ARCHES):
@@ -654,41 +675,38 @@ class TestPreseedContext(MAASServerTestCase):
 
     def test_get_preseed_context_contains_keys(self):
         context = get_preseed_context(make_HttpRequest())
-        self.assertEqual(
-            {
-                "osystem",
-                "release",
-                "server_host",
-                "server_url",
-                "syslog_host_port",
-                "http_proxy",
-            },
-            context.keys(),
-        )
+        assert {
+            "osystem",
+            "release",
+            "server_host",
+            "server_url",
+            "syslog_host_port",
+            "http_proxy",
+        } == context.keys()
 
     def test_get_preseed_context_includes_remote_syslog(self):
         remote_syslog = "192.168.1.1:514"
         Config.objects.set_config("remote_syslog", remote_syslog)
         context = get_preseed_context(make_HttpRequest())
-        self.assertEqual(remote_syslog, context["syslog_host_port"])
+        assert remote_syslog == context["syslog_host_port"]
 
     def test_get_preseed_context_uses_maas_syslog_port(self):
         syslog_port = factory.pick_port()
         Config.objects.set_config("maas_syslog_port", syslog_port)
         context = get_preseed_context(make_HttpRequest())
-        self.assertTrue(
-            context["syslog_host_port"].endswith(":%d" % syslog_port)
-        )
+        assert context["syslog_host_port"].endswith(":%d" % syslog_port)
 
 
-class TestNodeDeprecatedPreseedContext(
-    BootImageHelperMixin, MAASTransactionServerTestCase
-):
+@pytest.mark.allow_transactions
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestNodeDeprecatedPreseedContext(BootImageHelperMixin):
     """Test for `get_node_deprecated_preseed_context`."""
 
-    def setUp(self):
-        super().setUp()
-        self.patch(dnspublications_module, "post_commit_do")
+    @pytest.fixture(autouse=True)
+    def _setup(self, mocker):
+        mocker.patch.object(
+            dnspublications_module, "post_commit_do", create=True
+        )
 
     def test_get_node_deprecated_preseed_context_contains_keys(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -696,19 +714,17 @@ class TestNodeDeprecatedPreseedContext(
         )
         self.make_boot_image_for_node(node, "install")
         context = get_node_deprecated_preseed_context()
-        self.assertEqual(
-            {
-                "main_archive_hostname",
-                "main_archive_directory",
-                "ports_archive_hostname",
-                "ports_archive_directory",
-                "enable_http_proxy",
-            },
-            context.keys(),
-        )
+        assert {
+            "main_archive_hostname",
+            "main_archive_directory",
+            "ports_archive_hostname",
+            "ports_archive_directory",
+            "enable_http_proxy",
+        } == context.keys()
 
 
-class TestNodePreseedContext(BootImageHelperMixin, MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestNodePreseedContext(BootImageHelperMixin):
     """Tests for `get_node_preseed_context`."""
 
     def test_get_node_preseed_context_contains_keys(self):
@@ -718,19 +734,16 @@ class TestNodePreseedContext(BootImageHelperMixin, MAASServerTestCase):
         self.make_boot_image_for_node(node, "install")
         release = factory.make_string()
         context = get_node_preseed_context(make_HttpRequest(), node, release)
-        self.assertEqual(
-            {
-                "driver",
-                "driver_package",
-                "node",
-                "node_disable_pxe_data",
-                "node_disable_pxe_url",
-                "preseed_data",
-                "third_party_drivers",
-                "license_key",
-            },
-            context.keys(),
-        )
+        assert {
+            "driver",
+            "driver_package",
+            "node",
+            "node_disable_pxe_data",
+            "node_disable_pxe_url",
+            "preseed_data",
+            "third_party_drivers",
+            "license_key",
+        } == context.keys()
 
     def test_context_contains_third_party_drivers(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -743,69 +756,71 @@ class TestNodePreseedContext(BootImageHelperMixin, MAASServerTestCase):
             "enable_third_party_drivers", enable_third_party_drivers
         )
         context = get_node_preseed_context(make_HttpRequest(), node, release)
-        self.assertEqual(
-            enable_third_party_drivers, context["third_party_drivers"]
-        )
+        assert enable_third_party_drivers == context["third_party_drivers"]
 
 
-class TestPreseedTemplate(MAASTestCase):
+@pytest.mark.parametrize(
+    "var",
+    ["$ ! ()", "$ ' ()", '$ " ()'],
+    ids=["plain", "quote", "double"],
+)
+class TestPreseedTemplate:
     """Tests for class:`PreseedTemplate`."""
-
-    scenarios = [
-        (name, dict(var=var, json=json.dumps(var), shell=quote(var)))
-        for name, var in (
-            ("plain", "$ ! ()"),
-            ("quote", "$ ' ()"),
-            ("double", '$ " ()'),
-        )
-    ]
 
     # Bug#1642996: We need to keep escape.shell in 2.X, for backwards
     # compatibility.  Any bugs filed about how it doesn't work should be marked
     # as a dup of Bug#1643595, and the user told to change to escape.json.
-    def test_escape_shell(self):
+
+    def test_escape_shell(self, var):
         template = PreseedTemplate("{{var|escape.shell}}")
-        observed = template.substitute(var=self.var)
-        self.assertEqual(self.shell, observed)
+        observed = template.substitute(var=var)
+        assert quote(var) == observed
 
-    def test_escape_json(self):
+    def test_escape_json(self, var):
         template = PreseedTemplate("{{var|escape.json}}")
-        observed = template.substitute(var=self.var)
-        self.assertEqual(self.json, observed)
+        observed = template.substitute(var=var)
+        assert json.dumps(var) == observed
 
 
-class TestRenderPreseed(BootImageHelperMixin, MAASServerTestCase):
+# Create a scenario for each possible value of PRESEED_TYPE except
+# enlistment. Those have their own test case.
+_RENDER_PRESEED_TYPES = [
+    (name, value)
+    for name, value in map_enum(PRESEED_TYPE).items()
+    if not value.startswith("enlist")
+]
+
+
+@pytest.mark.parametrize(
+    "preseed",
+    [value for _, value in _RENDER_PRESEED_TYPES],
+    ids=[name for name, _ in _RENDER_PRESEED_TYPES],
+)
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestRenderPreseed(BootImageHelperMixin):
     """Tests for `render_preseed`.
 
     These tests check that the templates render (i.e. that no variable is
     missing).
     """
 
-    # Create a scenario for each possible value of PRESEED_TYPE except
-    # enlistment. Those have their own test case.
-    scenarios = [
-        (name, {"preseed": value})
-        for name, value in map_enum(PRESEED_TYPE).items()
-        if not value.startswith("enlist")
-    ]
+    @pytest.fixture(autouse=True)
+    def _setup(self, mocker):
+        mocker.patch.object(
+            dnspublications_module, "post_commit_do", create=True
+        )
 
-    def setUp(self):
-        super().setUp()
-        self.patch(dnspublications_module, "post_commit_do")
-
-    def test_render_preseed(self):
+    def test_render_preseed(self, preseed):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller
         )
         self.make_boot_image_for_node(node, "install")
-        preseed = render_preseed(
-            make_HttpRequest(), node, self.preseed, "precise"
-        )
+        rendered = render_preseed(make_HttpRequest(), node, preseed, "precise")
         # The test really is that the preseed is rendered without an
         # error.
-        self.assertIsInstance(preseed, bytes)
+        assert isinstance(rendered, bytes)
 
-    def test_get_preseed_uses_requests_url(self):
+    def test_get_preseed_uses_requests_url(self, preseed):
         self.rack_controller.save()
         maas_url = factory.make_simple_http_url()
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -813,68 +828,72 @@ class TestRenderPreseed(BootImageHelperMixin, MAASServerTestCase):
             status=NODE_STATUS.COMMISSIONING,
         )
         self.make_boot_image_for_node(node, "install")
-        self.useFixture(RegionConfigurationFixture(maas_url=maas_url))
-        request = make_HttpRequest()
-        preseed = render_preseed(
-            request, node, self.preseed, "precise"
-        ).decode("utf-8")
+        with RegionConfigurationFixture(maas_url=maas_url):
+            request = make_HttpRequest()
+            rendered = render_preseed(
+                request, node, preseed, "precise"
+            ).decode("utf-8")
         rack_url = (
             f"{request.scheme}://{node.get_boot_rack_controller().fqdn}:5248/"
         )
-        self.assertIn(rack_url, preseed)
-        self.assertNotIn(maas_url, preseed)
+        assert rack_url in rendered
+        assert maas_url not in rendered
 
 
-class TestRenderEnlistmentPreseed(MAASServerTestCase):
+# Create a scenario for each possible value of PRESEED_TYPE for
+# enlistment. The rest have their own test case.
+_ENLIST_PRESEED_TYPES = [
+    (name, value)
+    for name, value in map_enum(PRESEED_TYPE).items()
+    if value.startswith("enlist")
+]
+
+
+@pytest.mark.parametrize(
+    "preseed",
+    [value for _, value in _ENLIST_PRESEED_TYPES],
+    ids=[name for name, _ in _ENLIST_PRESEED_TYPES],
+)
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestRenderEnlistmentPreseed:
     """Tests for `render_enlistment_preseed`."""
 
-    # Create a scenario for each possible value of PRESEED_TYPE for
-    # enlistment. The rest have their own test case.
-    scenarios = [
-        (name, {"preseed": value})
-        for name, value in map_enum(PRESEED_TYPE).items()
-        if value.startswith("enlist")
-    ]
-
-    def test_render_enlistment_preseed(self):
-        preseed = render_enlistment_preseed(
-            make_HttpRequest(), self.preseed, "precise"
+    def test_render_enlistment_preseed(self, preseed):
+        rendered = render_enlistment_preseed(
+            make_HttpRequest(), preseed, "precise"
         )
         # The test really is that the preseed is rendered without an
         # error.
-        self.assertIsInstance(preseed, bytes)
+        assert isinstance(rendered, bytes)
 
-    def test_render_enlistment_preseed_valid_yaml(self):
-        preseed = render_enlistment_preseed(
-            make_HttpRequest(), self.preseed, "precise"
+    def test_render_enlistment_preseed_valid_yaml(self, preseed):
+        rendered = render_enlistment_preseed(
+            make_HttpRequest(), preseed, "precise"
         )
-        self.assertTrue(yaml.safe_load(preseed))
+        assert yaml.safe_load(rendered)
 
-    def test_get_preseed_uses_request_url(self):
+    def test_get_preseed_uses_request_url(self, preseed):
         url = "http://%s" % factory.make_hostname()
         maas_url = factory.make_simple_http_url()
-        self.useFixture(RegionConfigurationFixture(maas_url=maas_url))
-        rack_controller = factory.make_RackController(url=url)
-        request = make_HttpRequest()
-        preseed = yaml.safe_load(
-            render_enlistment_preseed(
-                request,
-                self.preseed,
-                "bionic",
-                rack_controller=rack_controller,
+        with RegionConfigurationFixture(maas_url=maas_url):
+            rack_controller = factory.make_RackController(url=url)
+            request = make_HttpRequest()
+            preseed_yaml = yaml.safe_load(
+                render_enlistment_preseed(
+                    request,
+                    preseed,
+                    "bionic",
+                    rack_controller=rack_controller,
+                )
             )
+        assert (
+            f"{request.scheme}://{rack_controller.fqdn}:5248/MAAS/metadata/"
+            == preseed_yaml["datasource"]["MAAS"]["metadata_url"]
         )
-        self.assertEqual(
-            f"{request.scheme}://{rack_controller.fqdn}:5248/MAAS/metadata/",
-            preseed["datasource"]["MAAS"]["metadata_url"],
-        )
-        self.assertEqual(
-            [
-                "python3-yaml",
-                "python3-oauthlib",
-            ],
-            preseed["packages"],
-        )
+        assert [
+            "python3-yaml",
+            "python3-oauthlib",
+        ] == preseed_yaml["packages"]
 
 
 # simulate nginx's proxying at the rack controller
@@ -890,10 +909,13 @@ def _simulate_proxy(request, original_host, upstream_host, upstream_port):
     return new_request
 
 
-class TestComposeCurtinMAASReporter(MAASServerTestCase):
-    def setUp(self):
-        super().setUp()
-        self.patch(dnspublications_module, "post_commit_do")
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestComposeCurtinMAASReporter:
+    @pytest.fixture(autouse=True)
+    def _setup(self, mocker):
+        mocker.patch.object(
+            dnspublications_module, "post_commit_do", create=True
+        )
 
     def load_reporter(self, preseeds):
         [reporter_yaml] = preseeds
@@ -904,65 +926,61 @@ class TestComposeCurtinMAASReporter(MAASServerTestCase):
         token = NodeKey.objects.get_token_for_node(node)
         request = make_HttpRequest()
         reporter = curtin_maas_reporter(request, node, True)
-        self.assertEqual({"reporting", "install"}, reporter.keys())
-        self.assertEqual(
-            f"{request.scheme}://{node.get_boot_rack_controller().fqdn}:5248{reverse('metadata-status', args=[node.system_id])}",
-            reporter["reporting"]["maas"]["endpoint"],
+        assert {"reporting", "install"} == reporter.keys()
+        assert (
+            f"{request.scheme}://{node.get_boot_rack_controller().fqdn}:5248{reverse('metadata-status', args=[node.system_id])}"
+            == reporter["reporting"]["maas"]["endpoint"]
         )
-        self.assertEqual("webhook", reporter["reporting"]["maas"]["type"])
-        self.assertEqual(
-            token.consumer.key, reporter["reporting"]["maas"]["consumer_key"]
+        assert "webhook" == reporter["reporting"]["maas"]["type"]
+        assert (
+            token.consumer.key == reporter["reporting"]["maas"]["consumer_key"]
         )
-        self.assertEqual(token.key, reporter["reporting"]["maas"]["token_key"])
-        self.assertEqual(
-            token.secret, reporter["reporting"]["maas"]["token_secret"]
+        assert token.key == reporter["reporting"]["maas"]["token_key"]
+        assert token.secret == reporter["reporting"]["maas"]["token_secret"]
+        assert (
+            preseed_module.CURTIN_INSTALL_LOG
+            == reporter["install"]["log_file"]
         )
-        self.assertEqual(
-            preseed_module.CURTIN_INSTALL_LOG, reporter["install"]["log_file"]
+        assert (
+            preseed_module.CURTIN_ERROR_TARFILE
+            == reporter["install"]["error_tarfile"]
         )
-        self.assertEqual(
-            preseed_module.CURTIN_ERROR_TARFILE,
-            reporter["install"]["error_tarfile"],
-        )
-        self.assertCountEqual(
+        assert sorted(
             [
                 preseed_module.CURTIN_INSTALL_LOG,
                 preseed_module.CURTIN_ERROR_TARFILE,
-            ],
-            reporter["install"]["post_files"],
-        )
+            ]
+        ) == sorted(reporter["install"]["post_files"])
 
     def test_curtin_maas_reporter_without_events_support(self):
         node = factory.make_Node_with_Interface_on_Subnet()
         token = NodeKey.objects.get_token_for_node(node)
         request = make_HttpRequest()
         reporter = curtin_maas_reporter(request, node, False)
-        self.assertEqual(["reporter"], list(reporter.keys()))
-        self.assertEqual(
-            f"{request.scheme}://{node.get_boot_rack_controller().fqdn}:5248{reverse('curtin-metadata-version', args=['latest'])}?op=signal",
-            reporter["reporter"]["maas"]["url"],
+        assert ["reporter"] == list(reporter.keys())
+        assert (
+            f"{request.scheme}://{node.get_boot_rack_controller().fqdn}:5248{reverse('curtin-metadata-version', args=['latest'])}?op=signal"
+            == reporter["reporter"]["maas"]["url"]
         )
-        self.assertEqual(
-            token.consumer.key, reporter["reporter"]["maas"]["consumer_key"]
+        assert (
+            token.consumer.key == reporter["reporter"]["maas"]["consumer_key"]
         )
-        self.assertEqual(token.key, reporter["reporter"]["maas"]["token_key"])
-        self.assertEqual(
-            token.secret, reporter["reporter"]["maas"]["token_secret"]
-        )
+        assert token.key == reporter["reporter"]["maas"]["token_key"]
+        assert token.secret == reporter["reporter"]["maas"]["token_secret"]
 
     def test_returns_list_of_yaml_strings_matching_curtin(self):
         preseeds = compose_curtin_maas_reporter(
             make_HttpRequest(), factory.make_Node_with_Interface_on_Subnet()
         )
-        self.assertIsInstance(preseeds, list)
-        self.assertEqual(len(preseeds), 1)
+        assert isinstance(preseeds, list)
+        assert len(preseeds) == 1
         reporter = self.load_reporter(preseeds)
-        self.assertIsInstance(reporter, dict)
+        assert isinstance(reporter, dict)
         if curtin_supports_webhook_events():
-            self.assertEqual({"reporting", "install"}, reporter.keys())
+            assert {"reporting", "install"} == reporter.keys()
 
         else:
-            self.assertEqual({"reporter"}, reporter.keys())
+            assert {"reporter"} == reporter.keys()
 
     def test_curtin_maas_reporter_uses_rack_controller_url(self):
         subnet1 = factory.make_Subnet()
@@ -1000,35 +1018,39 @@ class TestComposeCurtinMAASReporter(MAASServerTestCase):
             if ip_address(machine.boot_cluster_ip).version == 4
             else f"[{machine.boot_cluster_ip}]"
         )
-        self.assertEqual(
-            f"http://{host}:5248{reverse('curtin-metadata-version', args=['latest'])}?op=signal",
-            reporter["reporter"]["maas"]["url"],
+        assert (
+            f"http://{host}:5248{reverse('curtin-metadata-version', args=['latest'])}?op=signal"
+            == reporter["reporter"]["maas"]["url"]
         )
 
 
-class TestComposeCurtinCloudConfig(MAASServerTestCase):
-    def setUp(self):
-        super().setUp()
-        self.patch(dnspublications_module, "post_commit_do")
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestComposeCurtinCloudConfig:
+    @pytest.fixture(autouse=True)
+    def _setup(self, mocker):
+        mocker.patch.object(
+            dnspublications_module, "post_commit_do", create=True
+        )
 
     def test_returns_curtin_cloud_config(self):
         preseeds = compose_curtin_cloud_config(
             make_HttpRequest(), factory.make_Node_with_Interface_on_Subnet()
         )
-        self.assertIsInstance(preseeds, list)
-        self.assertEqual(len(preseeds), 1)
+        assert isinstance(preseeds, list)
+        assert len(preseeds) == 1
 
     def test_get_curtin_cloud_config_includes_datasource_list(self):
         node = factory.make_Node_with_Interface_on_Subnet()
         config = get_curtin_cloud_config(make_HttpRequest(), node)
-        self.assertEqual({"cloudconfig"}, config.keys())
-        self.assertEqual(
-            {"maas-datasource", "maas-cloud-config", "maas-reporting"},
-            config["cloudconfig"].keys(),
-        )
-        self.assertEqual(
-            config["cloudconfig"]["maas-datasource"]["content"],
-            "datasource_list: [ MAAS ]",
+        assert {"cloudconfig"} == config.keys()
+        assert {
+            "maas-datasource",
+            "maas-cloud-config",
+            "maas-reporting",
+        } == config["cloudconfig"].keys()
+        assert (
+            config["cloudconfig"]["maas-datasource"]["content"]
+            == "datasource_list: [ MAAS ]"
         )
 
     def test_get_curtin_cloud_config_includes_cloudconfig(self):
@@ -1038,16 +1060,13 @@ class TestComposeCurtinCloudConfig(MAASServerTestCase):
         token = NodeKey.objects.get_token_for_node(node)
         request = make_HttpRequest()
         config = get_curtin_cloud_config(request, node)
-        self.assertEqual({"cloudconfig"}, config.keys())
-        self.assertEqual(
-            {
-                "maas-datasource",
-                "maas-cloud-config",
-                "maas-ubuntu-sso",
-                "maas-reporting",
-            },
-            config["cloudconfig"].keys(),
-        )
+        assert {"cloudconfig"} == config.keys()
+        assert {
+            "maas-datasource",
+            "maas-cloud-config",
+            "maas-ubuntu-sso",
+            "maas-reporting",
+        } == config["cloudconfig"].keys()
         ds_config = {
             "datasource": {
                 "MAAS": {
@@ -1070,33 +1089,29 @@ class TestComposeCurtinCloudConfig(MAASServerTestCase):
                 }
             }
         }
-        self.assertIn(
-            "#cloud-config",
-            config["cloudconfig"]["maas-cloud-config"]["content"],
+        assert (
+            "#cloud-config"
+            in config["cloudconfig"]["maas-cloud-config"]["content"]
         )
-        self.assertEqual(
+        assert (
             yaml.safe_load(
                 config["cloudconfig"]["maas-cloud-config"]["content"]
-            ),
-            ds_config,
+            )
+            == ds_config
         )
-        self.assertIn(
-            "#cloud-config",
-            config["cloudconfig"]["maas-ubuntu-sso"]["content"],
+        assert (
+            "#cloud-config"
+            in config["cloudconfig"]["maas-ubuntu-sso"]["content"]
         )
-        self.assertEqual(
-            snap_config,
-            yaml.safe_load(
-                config["cloudconfig"]["maas-ubuntu-sso"]["content"]
-            ),
+        assert snap_config == yaml.safe_load(
+            config["cloudconfig"]["maas-ubuntu-sso"]["content"]
         )
-        self.assertIn(
-            "#cloud-config",
-            config["cloudconfig"]["maas-reporting"]["content"],
+        assert (
+            "#cloud-config"
+            in config["cloudconfig"]["maas-reporting"]["content"]
         )
-        self.assertEqual(
-            reporting_config,
-            yaml.safe_load(config["cloudconfig"]["maas-reporting"]["content"]),
+        assert reporting_config == yaml.safe_load(
+            config["cloudconfig"]["maas-reporting"]["content"]
         )
 
     def test_get_curtin_cloud_config_uses_rack_metadata_url(self):
@@ -1136,24 +1151,25 @@ class TestComposeCurtinCloudConfig(MAASServerTestCase):
         metadata_url = urlparse(
             cloud_config["datasource"]["MAAS"]["metadata_url"]
         )
-        self.assertEqual(metadata_url.hostname, str(machine.boot_cluster_ip))
-        self.assertEqual(metadata_url.port, 5248)
+        assert metadata_url.hostname == str(machine.boot_cluster_ip)
+        assert metadata_url.port == 5248
 
 
-class TestComposeCurtinSwapSpace(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestComposeCurtinSwapSpace:
     def test_returns_null_swap_size(self):
         node = factory.make_Node()
-        self.assertIsNone(node.swap_size)
+        assert node.swap_size is None
         swap_preseed = compose_curtin_swap_preseed(node)
-        self.assertEqual(swap_preseed, [])
+        assert swap_preseed == []
 
     def test_returns_set_swap_size(self):
         node = factory.make_Node()
         node.swap_size = 10 * 1000**3
         swap_preseed = compose_curtin_swap_preseed(node)
-        self.assertEqual(
-            swap_preseed, [yaml.safe_dump({"swap": {"size": "10000000000B"}})]
-        )
+        assert swap_preseed == [
+            yaml.safe_dump({"swap": {"size": "10000000000B"}})
+        ]
 
     def test_suppresses_swap_file_when_swap_on_block_device(self):
         node = factory.make_Node()
@@ -1163,9 +1179,7 @@ class TestComposeCurtinSwapSpace(MAASServerTestCase):
         )
         node.swap_size = None
         swap_preseed = compose_curtin_swap_preseed(node)
-        self.assertEqual(
-            swap_preseed, [yaml.safe_dump({"swap": {"size": "0B"}})]
-        )
+        assert swap_preseed == [yaml.safe_dump({"swap": {"size": "0B"}})]
 
     def test_suppresses_swap_file_when_swap_on_partition(self):
         node = factory.make_Node()
@@ -1175,122 +1189,122 @@ class TestComposeCurtinSwapSpace(MAASServerTestCase):
         )
         node.swap_size = None
         swap_preseed = compose_curtin_swap_preseed(node)
-        self.assertEqual(
-            swap_preseed, [yaml.safe_dump({"swap": {"size": "0B"}})]
-        )
+        assert swap_preseed == [yaml.safe_dump({"swap": {"size": "0B"}})]
 
 
-class TestComposeCurtinKernel(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestComposeCurtinKernel:
     def test_returns_null_kernel(self):
         node = factory.make_Node()
-        self.assertIsNone(node.hwe_kernel)
+        assert node.hwe_kernel is None
         kernel_preseed = compose_curtin_kernel_preseed(node)
-        self.assertEqual(kernel_preseed, [])
+        assert kernel_preseed == []
 
-    def test_returns_set_kernel(self):
-        self.patch(
-            BootResource.objects, "get_kpackage_for_node"
-        ).return_value = "linux-image-generic-lts-vivid"
-        node = factory.make_Node(hwe_kernel="hwe-v")
-        self.assertEqual(node.hwe_kernel, "hwe-v")
-        kernel_preseed = compose_curtin_kernel_preseed(node)
-        self.assertEqual(
-            kernel_preseed,
-            [
-                "kernel:\n"
-                + "  mapping: {}\n"
-                + "  package: linux-image-generic-lts-vivid\n"
-            ],
+    def test_returns_set_kernel(self, mocker):
+        mocker.patch.object(
+            BootResource.objects,
+            "get_kpackage_for_node",
+            return_value="linux-image-generic-lts-vivid",
         )
+        node = factory.make_Node(hwe_kernel="hwe-v")
+        assert node.hwe_kernel == "hwe-v"
+        kernel_preseed = compose_curtin_kernel_preseed(node)
+        assert kernel_preseed == [
+            "kernel:\n"
+            + "  mapping: {}\n"
+            + "  package: linux-image-generic-lts-vivid\n"
+        ]
 
 
-class TestComposeCurtinVerbose(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestComposeCurtinVerbose:
     def test_returns_empty_when_false(self):
         Config.objects.set_config("curtin_verbose", False)
-        self.assertEqual([], compose_curtin_verbose_preseed())
+        assert compose_curtin_verbose_preseed() == []
 
     def test_returns_verbosity_config(self):
         Config.objects.set_config("curtin_verbose", True)
         preseed = compose_curtin_verbose_preseed()
-        self.assertEqual(
-            {"verbosity": 3, "showtrace": True}, yaml.safe_load(preseed[0])
+        assert {"verbosity": 3, "showtrace": True} == yaml.safe_load(
+            preseed[0]
         )
 
 
-class TestComposeCurtinKernelCrashDump(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestComposeCurtinKernelCrashDump:
     def test_is_enabled(self):
         node = factory.make_Node(enable_kernel_crash_dump=True)
-        self.assertEqual(
-            {"kernel-crash-dumps": {"enabled": True}},
-            yaml.safe_load(compose_curtin_kernel_crash_dump_config(node)[0]),
+        assert {"kernel-crash-dumps": {"enabled": True}} == yaml.safe_load(
+            compose_curtin_kernel_crash_dump_config(node)[0]
         )
 
     def test_is_disabled(self):
         node = factory.make_Node(enable_kernel_crash_dump=False)
-        self.assertEqual(
-            {"kernel-crash-dumps": {"enabled": False}},
-            yaml.safe_load(compose_curtin_kernel_crash_dump_config(node)[0]),
+        assert {"kernel-crash-dumps": {"enabled": False}} == yaml.safe_load(
+            compose_curtin_kernel_crash_dump_config(node)[0]
         )
 
 
-class TestGetNetworkYAMLSettings(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestGetNetworkYAMLSettings:
     def test_forces_v1_if_config_option_set(self):
         Config.objects.set_config("force_v1_network_yaml", True)
         yaml_settings = get_network_yaml_settings("ubuntu", "bionic")
-        self.assertEqual(1, yaml_settings.version)
+        assert yaml_settings.version == 1
 
     def test_returns_v1_for_trusty(self):
         yaml_settings = get_network_yaml_settings("ubuntu", "trusty")
-        self.assertEqual(1, yaml_settings.version)
+        assert yaml_settings.version == 1
 
     def test_returns_v2_with_no_source_routing_for_xenial(self):
         yaml_settings = get_network_yaml_settings("ubuntu", "xenial")
-        self.assertEqual(2, yaml_settings.version)
-        self.assertFalse(yaml_settings.source_routing)
+        assert yaml_settings.version == 2
+        assert not yaml_settings.source_routing
 
     def test_returns_v2_with_source_routing_for_bionic(self):
         yaml_settings = get_network_yaml_settings("ubuntu", "bionic")
-        self.assertEqual(2, yaml_settings.version)
-        self.assertTrue(yaml_settings.source_routing)
+        assert yaml_settings.version == 2
+        assert yaml_settings.source_routing
 
     def test_returns_v2_with_source_routing_for_cosmic(self):
         yaml_settings = get_network_yaml_settings("ubuntu", "cosmic")
-        self.assertEqual(2, yaml_settings.version)
-        self.assertTrue(yaml_settings.source_routing)
+        assert yaml_settings.version == 2
+        assert yaml_settings.source_routing
 
     def test_returns_v1_with_no_source_routing_for_esxi(self):
         yaml_settings = get_network_yaml_settings("esxi", "")
-        self.assertEqual(1, yaml_settings.version)
-        self.assertFalse(yaml_settings.source_routing)
+        assert yaml_settings.version == 1
+        assert not yaml_settings.source_routing
 
 
-class TestGetCurtinMergedConfig(MAASServerTestCase):
-    def test_merges_configs_together(self):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestGetCurtinMergedConfig:
+    def test_merges_configs_together(self, mocker):
         configs = [
             yaml.safe_dump({"maas": {"test": "data"}, "override": "data"}),
             yaml.safe_dump({"maas2": {"test": "data2"}, "override": "data2"}),
         ]
-        mock_yaml_config = self.patch_autospec(
-            preseed_module, "get_curtin_yaml_config"
+        mock_yaml_config = mocker.patch.object(
+            preseed_module, "get_curtin_yaml_config", autospec=True
         )
         mock_yaml_config.return_value = configs
-        self.assertEqual(
-            {
-                "maas": {"test": "data"},
-                "maas2": {"test": "data2"},
-                "override": "data2",
-            },
-            get_curtin_merged_config(sentinel.request, sentinel.node),
-        )
+        assert {
+            "maas": {"test": "data"},
+            "maas2": {"test": "data2"},
+            "override": "data2",
+        } == get_curtin_merged_config(sentinel.request, sentinel.node)
         mock_yaml_config.assert_called_once_with(
             sentinel.request, sentinel.node
         )
 
 
-class TestGetCurtinUserData(BootImageHelperMixin, MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestGetCurtinUserData(BootImageHelperMixin):
     """Tests for `get_curtin_userdata`."""
 
-    def test_get_curtin_userdata_calls_compose_curtin_config_on_ubuntu(self):
+    def test_get_curtin_userdata_calls_compose_curtin_config_on_ubuntu(
+        self, mocker
+    ):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller, osystem="ubuntu"
         )
@@ -1298,24 +1312,26 @@ class TestGetCurtinUserData(BootImageHelperMixin, MAASServerTestCase):
         factory.make_PackageRepository(
             url=main_url, default=True, arches=["i386", "amd64"]
         )
-        self.patch(
-            preseed_module, "curtin_supports_custom_storage"
-        ).return_value = True
+        mocker.patch.object(
+            preseed_module,
+            "curtin_supports_custom_storage",
+            return_value=True,
+        )
         self.make_boot_image_for_node(node, "xinstall")
-        mock_compose_storage = self.patch(
+        mock_compose_storage = mocker.patch.object(
             preseed_module, "compose_curtin_storage_config"
         )
-        mock_compose_network = self.patch(
+        mock_compose_network = mocker.patch.object(
             preseed_module, "compose_curtin_network_config"
         )
         user_data = get_curtin_installer(make_HttpRequest(), node)
-        self.assertIn("PREFIX='curtin'", user_data)
+        assert "PREFIX='curtin'" in user_data
         mock_compose_storage.assert_called_once_with(node)
         mock_compose_network.assert_called_once_with(
             node, version=ANY, source_routing=ANY
         )
 
-    def test_get_curtin_userdata_includes_storage_for_dd(self):
+    def test_get_curtin_userdata_includes_storage_for_dd(self, mocker):
         # Tests that storage config is sent when deploying windows. This is
         # required to select the correct root device based on the boot device
         # See LP:1640301
@@ -1323,171 +1339,189 @@ class TestGetCurtinUserData(BootImageHelperMixin, MAASServerTestCase):
             primary_rack=self.rack_controller,
             osystem=random.choice(["windows", "ubuntu-core", "esxi"]),
         )
-        self.patch(
-            preseed_module, "curtin_supports_custom_storage"
-        ).return_value = True
-        self.patch(
-            preseed_module, "curtin_supports_custom_storage_for_dd"
-        ).return_value = True
+        mocker.patch.object(
+            preseed_module,
+            "curtin_supports_custom_storage",
+            return_value=True,
+        )
+        mocker.patch.object(
+            preseed_module,
+            "curtin_supports_custom_storage_for_dd",
+            return_value=True,
+        )
 
         self.make_boot_image_for_node(node, "xinstall")
-        mock_compose_storage = self.patch(
+        mock_compose_storage = mocker.patch.object(
             preseed_module, "compose_curtin_storage_config"
         )
         user_data = get_curtin_installer(make_HttpRequest(), node)
-        self.assertIn("PREFIX='curtin'", user_data)
+        assert "PREFIX='curtin'" in user_data
         mock_compose_storage.assert_called_once_with(node)
 
-    def test_get_curtin_userdata_always_includes_networking(self):
+    def test_get_curtin_userdata_always_includes_networking(self, mocker):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller,
             osystem=factory.make_name("osystem"),
         )
         self.make_boot_image_for_node(node, "xinstall")
-        mock_compose_network = self.patch(
+        mock_compose_network = mocker.patch.object(
             preseed_module, "compose_curtin_network_config"
         )
         user_data = get_curtin_installer(make_HttpRequest(), node)
-        self.assertIn("PREFIX='curtin'", user_data)
+        assert "PREFIX='curtin'" in user_data
         mock_compose_network.assert_called_once_with(
             node, version=ANY, source_routing=ANY
         )
 
-    def test_get_curtin_userdata_uses_v2_for_bionic(self):
+    def test_get_curtin_userdata_uses_v2_for_bionic(self, mocker):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller,
             osystem="ubuntu",
             distro_series="bionic",
         )
         self.make_boot_image_for_node(node, "xinstall")
-        mock_compose_network = self.patch(
+        mock_compose_network = mocker.patch.object(
             preseed_module, "compose_curtin_network_config"
         )
         user_data = get_curtin_installer(make_HttpRequest(), node)
-        self.assertIn("PREFIX='curtin'", user_data)
+        assert "PREFIX='curtin'" in user_data
         mock_compose_network.assert_called_once_with(
             node, version=2, source_routing=ANY
         )
 
-    def test_get_curtin_userdata_uses_v1_for_trusty(self):
+    def test_get_curtin_userdata_uses_v1_for_trusty(self, mocker):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller,
             osystem="ubuntu",
             distro_series="trusty",
         )
         self.make_boot_image_for_node(node, "xinstall")
-        mock_compose_network = self.patch(
+        mock_compose_network = mocker.patch.object(
             preseed_module, "compose_curtin_network_config"
         )
         user_data = get_curtin_installer(make_HttpRequest(), node)
-        self.assertIn("PREFIX='curtin'", user_data)
+        assert "PREFIX='curtin'" in user_data
         mock_compose_network.assert_called_once_with(
             node, version=1, source_routing=ANY
         )
 
-    def test_get_curtin_userdata_includes_storage_when_curtin_supported(self):
+    def test_get_curtin_userdata_includes_storage_when_curtin_supported(
+        self, mocker
+    ):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller,
             osystem=factory.make_name("osystem"),
         )
         self.make_boot_image_for_node(node, "xinstall")
-        self.patch(
-            preseed_module, "curtin_supports_custom_storage"
-        ).return_value = True
-        self.patch(
-            preseed_module, "curtin_supports_centos_curthook"
-        ).return_value = True
-        mock_compose_storage = self.patch(
+        mocker.patch.object(
+            preseed_module,
+            "curtin_supports_custom_storage",
+            return_value=True,
+        )
+        mocker.patch.object(
+            preseed_module,
+            "curtin_supports_centos_curthook",
+            return_value=True,
+        )
+        mock_compose_storage = mocker.patch.object(
             preseed_module, "compose_curtin_storage_config"
         )
         user_data = get_curtin_installer(make_HttpRequest(), node)
-        self.assertIn("PREFIX='curtin'", user_data)
+        assert "PREFIX='curtin'" in user_data
         mock_compose_storage.assert_called_once_with(node)
 
-    def test_get_curtin_userdata_doesnt_incl_storage_when_not_supported(self):
+    def test_get_curtin_userdata_doesnt_incl_storage_when_not_supported(
+        self, mocker
+    ):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller,
             osystem=factory.make_name("osystem"),
         )
         self.make_boot_image_for_node(node, "xinstall")
-        self.patch(
-            preseed_module, "curtin_supports_custom_storage"
-        ).return_value = True
-        self.patch(
-            preseed_module, "curtin_supports_centos_curthook"
-        ).return_value = False
-        mock_compose_storage = self.patch(
+        mocker.patch.object(
+            preseed_module,
+            "curtin_supports_custom_storage",
+            return_value=True,
+        )
+        mocker.patch.object(
+            preseed_module,
+            "curtin_supports_centos_curthook",
+            return_value=False,
+        )
+        mock_compose_storage = mocker.patch.object(
             preseed_module, "compose_curtin_storage_config"
         )
         user_data = get_curtin_installer(make_HttpRequest(), node)
-        self.assertIn("PREFIX='curtin'", user_data)
+        assert "PREFIX='curtin'" in user_data
         mock_compose_storage.assert_not_called()
 
 
-class TestRenderCurtinUserdataWithThirdPartyDrivers(
-    BootImageHelperMixin, MAASServerTestCase
-):
+# Try rendering each driver in drivers.yaml.
+_DRIVERS = DriversConfig.load_from_cache(
+    filename="package-files/etc/maas/drivers.yaml"
+)["drivers"]
+
+
+@pytest.mark.parametrize(
+    "driver", _DRIVERS, ids=[driver["comment"] for driver in _DRIVERS]
+)
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestRenderCurtinUserdataWithThirdPartyDrivers(BootImageHelperMixin):
     """Ensures curtin configs for all third-party drivers can be rendered."""
 
-    # Try rendering each driver in drivers.yaml.
-    scenarios = [
-        (driver["comment"], {"driver": driver})
-        for driver in DriversConfig.load_from_cache(
-            filename="package-files/etc/maas/drivers.yaml"
-        )["drivers"]
-    ]
-
-    def test_render_curtin_preseed_with_third_party_driver(self):
+    def test_render_curtin_preseed_with_third_party_driver(
+        self, driver, mocker
+    ):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller
         )
         Config.objects.set_config("enable_third_party_drivers", True)
         self.make_boot_image_for_node(node, "xinstall")
-        get_third_party_driver = self.patch(
+        get_third_party_driver = mocker.patch.object(
             preseed_module, "get_third_party_driver"
         )
-        get_third_party_driver.return_value = self.driver
+        get_third_party_driver.return_value = driver
         curtin_config_text = get_curtin_config(make_HttpRequest(), node)
         config = yaml.safe_load(curtin_config_text)
-        self.assertIn("driver_00_get_key", config["early_commands"])
-        self.assertIn("driver_01_add_key", config["early_commands"])
-        self.assertIn("driver_02_add", config["early_commands"])
-        self.assertIn("driver_03_update_install", config["early_commands"])
-        self.assertIn("driver_04_load", config["early_commands"])
-        self.assertIn("driver_00_key_get", config["late_commands"])
-        self.assertIn("driver_02_key_add", config["late_commands"])
-        self.assertIn("driver_03_add", config["late_commands"])
-        self.assertIn("driver_04_update_install", config["late_commands"])
-        self.assertIn("driver_05_install", config["late_commands"])
-        self.assertIn("driver_06_depmod", config["late_commands"])
-        self.assertIn("driver_07_update_initramfs", config["late_commands"])
+        assert "driver_00_get_key" in config["early_commands"]
+        assert "driver_01_add_key" in config["early_commands"]
+        assert "driver_02_add" in config["early_commands"]
+        assert "driver_03_update_install" in config["early_commands"]
+        assert "driver_04_load" in config["early_commands"]
+        assert "driver_00_key_get" in config["late_commands"]
+        assert "driver_02_key_add" in config["late_commands"]
+        assert "driver_03_add" in config["late_commands"]
+        assert "driver_04_update_install" in config["late_commands"]
+        assert "driver_05_install" in config["late_commands"]
+        assert "driver_06_depmod" in config["late_commands"]
+        assert "driver_07_update_initramfs" in config["late_commands"]
 
 
-class TestGetCurtinUserDataOS(BootImageHelperMixin, MAASServerTestCase):
+@pytest.mark.parametrize("os_name", ["centos", "suse", "windows"])
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestGetCurtinUserDataOS(BootImageHelperMixin):
     """Tests for `get_curtin_userdata` using os specific scenarios."""
 
-    # Create a scenario for each possible os specific preseed.
-    scenarios = [
-        (name, {"os_name": name}) for name in ["centos", "suse", "windows"]
-    ]
-
-    def test_get_curtin_userdata(self):
+    def test_get_curtin_userdata(self, os_name):
         node = factory.make_Node_with_Interface_on_Subnet(
-            primary_rack=self.rack_controller, osystem=self.os_name
+            primary_rack=self.rack_controller, osystem=os_name
         )
         self.make_boot_image_for_node(node, "xinstall")
         user_data = get_curtin_installer(make_HttpRequest(), node)
 
         # Just check that the user data looks good.
-        self.assertIn("PREFIX='curtin'", user_data)
+        assert "PREFIX='curtin'" in user_data
 
 
-class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestCurtinUtilities(BootImageHelperMixin):
     """Tests for the curtin-related utilities."""
 
-    def setUp(self):
-        super().setUp()
-        self.patch(dnspublications_module, "post_commit_do")
+    @pytest.fixture(autouse=True)
+    def _setup(self, mocker):
+        mocker.patch.object(
+            dnspublications_module, "post_commit_do", create=True
+        )
 
     def assertAptConfig(self, config, archive=None, node: Node | None = None):
         if archive is None:
@@ -1503,9 +1537,9 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
             expected_sources_list = generate_urls_for_sources_list(archive)
 
         apt_config = config.get("apt")
-        self.assertFalse(apt_config.get("preserve_sources_list"))
-        self.assertIn("proxy", apt_config)
-        self.assertEqual(apt_config.get("sources_list"), expected_sources_list)
+        assert not apt_config.get("preserve_sources_list")
+        assert "proxy" in apt_config
+        assert apt_config.get("sources_list") == expected_sources_list
 
     def test_get_curtin_config(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -1514,8 +1548,8 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         self.make_boot_image_for_node(node, "xinstall")
         request = make_HttpRequest()
         config = get_curtin_config(request, node)
-        self.assertIn("debconf_selections:", config)
-        self.assertNotIn("mode: reboot", config)
+        assert "debconf_selections:" in config
+        assert "mode: reboot" not in config
 
     def test_get_curtin_config_cloud_init_package(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -1524,15 +1558,14 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         self.make_boot_image_for_node(node, "xinstall")
         request = make_HttpRequest()
         config = yaml.safe_load(get_curtin_config(request, node))
-        self.assertIn("debconf_selections", config)
-        self.assertIn(
-            "cloud-init/datasources", config["debconf_selections"]["maas"]
-        )
-        self.assertIn(
-            "cloud-init-base/datasources", config["debconf_selections"]["maas"]
+        assert "debconf_selections" in config
+        assert "cloud-init/datasources" in config["debconf_selections"]["maas"]
+        assert (
+            "cloud-init-base/datasources"
+            in config["debconf_selections"]["maas"]
         )
 
-    def test_get_curtin_config_removes_power_state(self):
+    def test_get_curtin_config_removes_power_state(self, mocker):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller
         )
@@ -1543,14 +1576,15 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
           mode: reboot
         """
         )
-        self.patch(preseed_module, "get_preseed_template").return_value = (
-            factory.make_name("filename"),
-            power_state_template,
+        mocker.patch.object(
+            preseed_module,
+            "get_preseed_template",
+            return_value=(factory.make_name("filename"), power_state_template),
         )
         config = get_curtin_config(make_HttpRequest(), node)
-        self.assertNotIn("mode: reboot", config)
+        assert "mode: reboot" not in config
 
-    def test_get_curtin_config_removes_apt_mirrors(self):
+    def test_get_curtin_config_removes_apt_mirrors(self, mocker):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller
         )
@@ -1562,15 +1596,16 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
           ubuntu_security:
         """
         )
-        self.patch(preseed_module, "get_preseed_template").return_value = (
-            factory.make_name("filename"),
-            apt_mirrors_template,
+        mocker.patch.object(
+            preseed_module,
+            "get_preseed_template",
+            return_value=(factory.make_name("filename"), apt_mirrors_template),
         )
         config = get_curtin_config(make_HttpRequest(), node)
-        self.assertNotIn("ubuntu_archive", config)
-        self.assertNotIn("ubuntu_security", config)
+        assert "ubuntu_archive" not in config
+        assert "ubuntu_security" not in config
 
-    def test_get_curtin_config_removes_apt_proxy(self):
+    def test_get_curtin_config_removes_apt_proxy(self, mocker):
         node = factory.make_Node_with_Interface_on_Subnet(
             primary_rack=self.rack_controller
         )
@@ -1580,12 +1615,13 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         apt_proxy: http://127.0.0.1:8000/
         """
         )
-        self.patch(preseed_module, "get_preseed_template").return_value = (
-            factory.make_name("filename"),
-            apt_proxy_template,
+        mocker.patch.object(
+            preseed_module,
+            "get_preseed_template",
+            return_value=(factory.make_name("filename"), apt_proxy_template),
         )
         config = get_curtin_config(make_HttpRequest(), node)
-        self.assertNotIn("127.0.0.1", config)
+        assert "127.0.0.1" not in config
 
     def test_get_curtin_config_contains_reboot_for_precise(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -1595,7 +1631,7 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         node.save()
         self.make_boot_image_for_node(node, "xinstall")
         config = get_curtin_config(make_HttpRequest(), node)
-        self.assertIn("mode: reboot", config)
+        assert "mode: reboot" in config
 
     def test_get_curtin_config_with_request_url(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -1605,11 +1641,11 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         request = make_HttpRequest()
         config = get_curtin_config(request, node)
         yaml_conf = yaml.safe_load(config)
-        self.assertEqual(
-            f"{request.scheme}://{node.get_boot_rack_controller().fqdn}:5248/MAAS/metadata/latest/by-id/{node.system_id}/",
-            yaml_conf["late_commands"]["maas"][2],
+        assert (
+            f"{request.scheme}://{node.get_boot_rack_controller().fqdn}:5248/MAAS/metadata/latest/by-id/{node.system_id}/"
+            == yaml_conf["late_commands"]["maas"][2]
         )
-        self.assertIn("debconf_selections", yaml_conf)
+        assert "debconf_selections" in yaml_conf
 
     def test_get_curtin_config_has_grub2_debconf_selections(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -1618,10 +1654,7 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         node.save()
         self.make_boot_image_for_node(node, "xinstall")
         config = get_curtin_config(make_HttpRequest(), node)
-        self.assertIn(
-            "grub2: grub2   grub2/update_nvram  boolean false",
-            config,
-        )
+        assert "grub2: grub2   grub2/update_nvram  boolean false" in config
 
     def test_get_curtin_config_has_s390x_local_boot_late_command(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -1632,8 +1665,8 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         node.save()
         self.make_boot_image_for_node(node, "xinstall")
         config = get_curtin_config(make_HttpRequest(), node)
-        self.assertIn(
-            "maas_00: chreipl node /dev/" + node.get_boot_disk().name, config
+        assert (
+            "maas_00: chreipl node /dev/" + node.get_boot_disk().name in config
         )
 
     def test_get_curtin_config_has_yum_proxy_late_command(self):
@@ -1643,7 +1676,7 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         )
         self.make_boot_image_for_node(node, "xinstall")
         config = get_curtin_config(make_HttpRequest(), node)
-        self.assertIn("proxy=", config)
+        assert "proxy=" in config
 
     def test_get_curtin_config_custom_osystem_will_validate_dependencies(self):
         boot_resource = factory.make_BootResource(
@@ -1684,9 +1717,11 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
             base_series=base_release,
         )
         yaml_config = yaml.safe_load(config)
-        self.assertIsNotNone(yaml_config.get("late_commands"))
+        assert yaml_config.get("late_commands") is not None
         for k in expected:
-            self.assertCountEqual(yaml_config["late_commands"][k], expected[k])
+            assert sorted(yaml_config["late_commands"][k]) == sorted(
+                expected[k]
+            )
 
     def make_fastpath_node(self, main_arch=None):
         """Return a `Node`, with FPI enabled, and the given main architecture.
@@ -1720,7 +1755,7 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
         #  security:
         #  - arches: [default]
         #    uri: http://us.archive.ubuntu.com/ubuntu
-        self.assertEqual(len(userdata_lines), 2)
+        assert len(userdata_lines) == 2
         key, value = userdata_lines[0].split(":", 1)
         return value.strip()
 
@@ -1734,39 +1769,33 @@ class TestCurtinUtilities(BootImageHelperMixin, MAASServerTestCase):
 
     def test_compose_curtin_archive_config_uses_main_archive_for_i386(self):
         for distro_series in ("focal", "noble"):
-            with self.subTest(distro_series=distro_series):
-                PackageRepository.objects.all().delete()
-                node = self.make_fastpath_node("i386")
-                node.osystem = "ubuntu"
-                node.distro_series = distro_series
-                main_url = "http://us.archive.ubuntu.com/ubuntu"
-                factory.make_PackageRepository(
-                    url=main_url, default=True, arches=["i386", "amd64"]
-                )
-                self.make_boot_image_for_node(node, "xinstall")
-                # compose_curtin_archive_config returns a list.
-                userdata = compose_curtin_archive_config(
-                    make_HttpRequest(), node
-                )
-                self.assertAptConfig(yaml.safe_load(userdata[0]), node=node)
+            PackageRepository.objects.all().delete()
+            node = self.make_fastpath_node("i386")
+            node.osystem = "ubuntu"
+            node.distro_series = distro_series
+            main_url = "http://us.archive.ubuntu.com/ubuntu"
+            factory.make_PackageRepository(
+                url=main_url, default=True, arches=["i386", "amd64"]
+            )
+            self.make_boot_image_for_node(node, "xinstall")
+            # compose_curtin_archive_config returns a list.
+            userdata = compose_curtin_archive_config(make_HttpRequest(), node)
+            self.assertAptConfig(yaml.safe_load(userdata[0]), node=node)
 
     def test_compose_curtin_archive_config_uses_main_archive_for_amd64(self):
         for distro_series in ("focal", "noble"):
-            with self.subTest(distro_series=distro_series):
-                PackageRepository.objects.all().delete()
-                node = self.make_fastpath_node("amd64")
-                node.osystem = "ubuntu"
-                node.distro_series = distro_series
-                main_url = "http://us.archive.ubuntu.com/ubuntu"
-                factory.make_PackageRepository(
-                    url=main_url, default=True, arches=["i386", "amd64"]
-                )
-                self.make_boot_image_for_node(node, "xinstall")
-                # compose_curtin_archive_config returns a list.
-                userdata = compose_curtin_archive_config(
-                    make_HttpRequest(), node
-                )
-                self.assertAptConfig(yaml.safe_load(userdata[0]), node=node)
+            PackageRepository.objects.all().delete()
+            node = self.make_fastpath_node("amd64")
+            node.osystem = "ubuntu"
+            node.distro_series = distro_series
+            main_url = "http://us.archive.ubuntu.com/ubuntu"
+            factory.make_PackageRepository(
+                url=main_url, default=True, arches=["i386", "amd64"]
+            )
+            self.make_boot_image_for_node(node, "xinstall")
+            # compose_curtin_archive_config returns a list.
+            userdata = compose_curtin_archive_config(make_HttpRequest(), node)
+            self.assertAptConfig(yaml.safe_load(userdata[0]), node=node)
 
     def test_compose_curtin_archive_config_uses_main_archive_key(self):
         PackageRepository.objects.all().delete()
@@ -1809,34 +1838,29 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
         archive = PackageRepository.objects.get_default_archive(
             node.split_arch()[0]
         )
-        self.assertEqual(
-            userdata["apt"]["sources"]["archive_key"]["key"], archive.key
-        )
+        assert userdata["apt"]["sources"]["archive_key"]["key"] == archive.key
 
     def test_compose_curtin_archive_config_disables_pockets(self):
         for distro_series in ("focal", "noble"):
-            with self.subTest(distro_series=distro_series):
-                PackageRepository.objects.all().delete()
-                node = self.make_fastpath_node("amd64")
-                node.osystem = "ubuntu"
-                node.distro_series = distro_series
-                main_url = "http://us.archive.ubuntu.com/ubuntu"
-                archive = factory.make_PackageRepository(
-                    url=main_url,
-                    default=True,
-                    arches=["i386", "amd64"],
-                    disabled_pockets=["updates", "backports"],
-                )
-                self.make_boot_image_for_node(node, "xinstall")
-                # compose_curtin_archive_config returns a list.
-                userdata = compose_curtin_archive_config(
-                    make_HttpRequest(), node
-                )
-                preseed = yaml.safe_load(userdata[0])
-                archive = PackageRepository.objects.get_default_archive(
-                    node.split_arch()[0]
-                )
-                self.assertAptConfig(preseed, archive, node)
+            PackageRepository.objects.all().delete()
+            node = self.make_fastpath_node("amd64")
+            node.osystem = "ubuntu"
+            node.distro_series = distro_series
+            main_url = "http://us.archive.ubuntu.com/ubuntu"
+            archive = factory.make_PackageRepository(
+                url=main_url,
+                default=True,
+                arches=["i386", "amd64"],
+                disabled_pockets=["updates", "backports"],
+            )
+            self.make_boot_image_for_node(node, "xinstall")
+            # compose_curtin_archive_config returns a list.
+            userdata = compose_curtin_archive_config(make_HttpRequest(), node)
+            preseed = yaml.safe_load(userdata[0])
+            archive = PackageRepository.objects.get_default_archive(
+                node.split_arch()[0]
+            )
+            self.assertAptConfig(preseed, archive, node)
 
     def test_compose_curtin_archive_config_with_disabled_pockets(self):
         """Test that main archive has a configuration that includes
@@ -1862,28 +1886,25 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
         self.assertAptConfig(preseed, archive, node)
 
     def test_compose_curtin_archive_config_with_deb_src(self):
-        for distro_series in ("focal", "noble"):
-            with self.subTest(distro_series=distro_series):
-                PackageRepository.objects.all().delete()
-                node = self.make_fastpath_node("amd64")
-                node.osystem = "ubuntu"
-                main_url = "http://us.archive.ubuntu.com/ubuntu"
-                archive = factory.make_PackageRepository(
-                    url=main_url,
-                    default=True,
-                    arches=["i386", "amd64"],
-                    disable_sources=False,
-                )
-                self.make_boot_image_for_node(node, "xinstall")
-                # compose_curtin_archive_config returns a list.
-                userdata = compose_curtin_archive_config(
-                    make_HttpRequest(), node
-                )
-                preseed = yaml.safe_load(userdata[0])
-                archive = PackageRepository.objects.get_default_archive(
-                    node.split_arch()[0]
-                )
-                self.assertAptConfig(preseed, archive, node)
+        for _distro_series in ("focal", "noble"):
+            PackageRepository.objects.all().delete()
+            node = self.make_fastpath_node("amd64")
+            node.osystem = "ubuntu"
+            main_url = "http://us.archive.ubuntu.com/ubuntu"
+            archive = factory.make_PackageRepository(
+                url=main_url,
+                default=True,
+                arches=["i386", "amd64"],
+                disable_sources=False,
+            )
+            self.make_boot_image_for_node(node, "xinstall")
+            # compose_curtin_archive_config returns a list.
+            userdata = compose_curtin_archive_config(make_HttpRequest(), node)
+            preseed = yaml.safe_load(userdata[0])
+            archive = PackageRepository.objects.get_default_archive(
+                node.split_arch()[0]
+            )
+            self.assertAptConfig(preseed, archive, node)
 
     def test_compose_curtin_archive_config_has_ppa(self):
         node = self.make_fastpath_node("i386")
@@ -1904,10 +1925,10 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
         preseed = yaml.safe_load(userdata[0])
         # cleanup the name for the PPA file
         repo_name = make_clean_repo_name(ppa)
-        self.assertEqual(preseed["apt"]["sources"][repo_name]["key"], ppa.key)
-        self.assertEqual(
-            f"deb {ppa.url} $RELEASE main",
-            preseed["apt"]["sources"][repo_name]["source"],
+        assert preseed["apt"]["sources"][repo_name]["key"] == ppa.key
+        assert (
+            f"deb {ppa.url} $RELEASE main"
+            == preseed["apt"]["sources"][repo_name]["source"]
         )
 
     def test_compose_curtin_archive_config_uses_multiple_ppa(self):
@@ -1931,31 +1952,28 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
         self.make_boot_image_for_node(node, "xinstall")
         # compose_curtin_archive_config returns a list.
         userdata = compose_curtin_archive_config(make_HttpRequest(), node)
-        ppas = PackageRepository.objects.get_additional_repositories(
-            node.split_arch()[0]
+        ppas = list(
+            PackageRepository.objects.get_additional_repositories(
+                node.split_arch()[0]
+            )
         )
         preseed = yaml.safe_load(userdata[0])
         # Assert that get_additional_repositories returns 2 PPAs.
-        self.assertCountEqual(ppas, [ppa_first, ppa_second])
+        assert len(ppas) == 2
+        assert {repo.id for repo in ppas} == {ppa_first.id, ppa_second.id}
         # Clean up PPA name
         ppa_name = make_clean_repo_name(ppa_first)
-        self.assertEqual(
-            preseed["apt"]["sources"][ppa_name]["key"],
-            ppa_first.key,
-        )
-        self.assertEqual(
-            preseed["apt"]["sources"][ppa_name]["source"],
-            "deb %s $RELEASE main" % ppa_first.url,
+        assert preseed["apt"]["sources"][ppa_name]["key"] == ppa_first.key
+        assert (
+            preseed["apt"]["sources"][ppa_name]["source"]
+            == "deb %s $RELEASE main" % ppa_first.url
         )
         # Clean up PPA name
         ppa_name = make_clean_repo_name(ppa_second)
-        self.assertEqual(
-            preseed["apt"]["sources"][ppa_name]["key"],
-            ppa_second.key,
-        )
-        self.assertEqual(
-            preseed["apt"]["sources"][ppa_name]["source"],
-            "deb %s $RELEASE main" % ppa_second.url,
+        assert preseed["apt"]["sources"][ppa_name]["key"] == ppa_second.key
+        assert (
+            preseed["apt"]["sources"][ppa_name]["source"]
+            == "deb %s $RELEASE main" % ppa_second.url
         )
 
     def test_compose_curtin_archive_config_has_custom_repository(self):
@@ -1977,13 +1995,10 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
         preseed = yaml.safe_load(userdata[0])
         # cleanup the name for the PPA file
         repo_name = make_clean_repo_name(repository)
-        self.assertEqual(
-            preseed["apt"]["sources"][repo_name]["key"],
-            repository.key,
-        )
-        self.assertEqual(
-            preseed["apt"]["sources"][repo_name]["source"],
-            "deb %s $RELEASE main" % repository.url,
+        assert preseed["apt"]["sources"][repo_name]["key"] == repository.key
+        assert (
+            preseed["apt"]["sources"][repo_name]["source"]
+            == "deb %s $RELEASE main" % repository.url
         )
 
     def test_compose_curtin_archive_config_custom_repo_with_components(self):
@@ -2010,13 +2025,10 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
         for component in repository.components:
             components += "%s " % component
         components = components.strip()
-        self.assertEqual(
-            preseed["apt"]["sources"][repo_name]["key"],
-            repository.key,
-        )
-        self.assertEqual(
-            preseed["apt"]["sources"][repo_name]["source"],
-            f"deb {repository.url} $RELEASE {components}",
+        assert preseed["apt"]["sources"][repo_name]["key"] == repository.key
+        assert (
+            preseed["apt"]["sources"][repo_name]["source"]
+            == f"deb {repository.url} $RELEASE {components}"
         )
 
     def test_compose_curtin_archive_config_custom_repo_components_dists(self):
@@ -2044,36 +2056,28 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
         for component in repository.components:
             components += "%s " % component
         components = components.strip()
-        self.assertEqual(
-            preseed["apt"]["sources"][repo_name]["key"],
-            repository.key,
-        )
-        self.assertEqual(
-            preseed["apt"]["sources"][repo_name]["source"],
-            f"deb {repository.url} {repository.distributions[0]} {components}",
+        assert preseed["apt"]["sources"][repo_name]["key"] == repository.key
+        assert (
+            preseed["apt"]["sources"][repo_name]["source"]
+            == f"deb {repository.url} {repository.distributions[0]} {components}"
         )
 
     def test_compose_curtin_archive_config_ports_archive_for_other_arch(self):
         for distro_series in ("focal", "noble"):
-            with self.subTest(distro_series=distro_series):
-                node = self.make_fastpath_node("ppc64el")
-                node.osystem = "ubuntu"
-                node.distro_series = distro_series
-                main_url = PackageRepository.get_ports_archive().url
-                factory.make_PackageRepository(
-                    url=main_url, default=True, arches=["ppc64el", "arm64"]
-                )
-                self.make_boot_image_for_node(node, "xinstall")
-                # compose_curtin_archive_config returns a list.
-                userdata = compose_curtin_archive_config(
-                    make_HttpRequest(), node
-                )
-                archive = PackageRepository.objects.get_default_archive(
-                    node.split_arch()[0]
-                )
-                self.assertAptConfig(
-                    yaml.safe_load(userdata[0]), archive, node
-                )
+            node = self.make_fastpath_node("ppc64el")
+            node.osystem = "ubuntu"
+            node.distro_series = distro_series
+            main_url = PackageRepository.get_ports_archive().url
+            factory.make_PackageRepository(
+                url=main_url, default=True, arches=["ppc64el", "arm64"]
+            )
+            self.make_boot_image_for_node(node, "xinstall")
+            # compose_curtin_archive_config returns a list.
+            userdata = compose_curtin_archive_config(make_HttpRequest(), node)
+            archive = PackageRepository.objects.get_default_archive(
+                node.split_arch()[0]
+            )
+            self.assertAptConfig(yaml.safe_load(userdata[0]), archive, node)
 
     def test_compose_curtin_archive_config_main_archive_for_custom_os(self):
         node = self.make_fastpath_node("amd64")
@@ -2088,20 +2092,14 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
             primary_rack=self.rack_controller
         )
         context = get_curtin_context(make_HttpRequest(), node)
-        self.assertEqual({"curtin_preseed"}, context.keys())
-        self.assertIn("cloud-init", context["curtin_preseed"])
+        assert {"curtin_preseed"} == context.keys()
+        assert "cloud-init" in context["curtin_preseed"]
 
     def test_get_curtin_image_raises_MissingBootImage(self):
         node = factory.make_Node()
         arch, platform = node.split_arch()
-        self.assertRaises(
-            MissingBootImage,
-            get_curtin_image,
-            arch,
-            platform,
-            "",
-            "",
-        )
+        with pytest.raises(MissingBootImage):
+            get_curtin_image(arch, platform, "", "")
 
     def test_get_curtin_image_returns_xinstall_image_for_subarch(self):
         arch = factory.make_name("arch")
@@ -2120,8 +2118,8 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
             node.get_osystem(),
             node.get_distro_series(),
         )
-        self.assertEqual(xinstall_res, bfile.resource_set.resource)
-        self.assertEqual(ftype, bfile.filetype)
+        assert xinstall_res == bfile.resource_set.resource
+        assert ftype == bfile.filetype
 
     def test_get_curtin_image_returns_xinstall_image_for_newer(self):
         arch = factory.make_name("arch")
@@ -2137,8 +2135,8 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
             node.get_osystem(),
             node.get_distro_series(),
         )
-        self.assertEqual(xinstall_res, bfile.resource_set.resource)
-        self.assertEqual(ftype, bfile.filetype)
+        assert xinstall_res == bfile.resource_set.resource
+        assert ftype == bfile.filetype
 
     def test_get_curtin_installer_url_returns_url_for_tgz(self):
         osystem, releases = make_usable_osystem(self)
@@ -2159,14 +2157,11 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
             f for f in res.sets.first().files.all() if f.filetype == image_type
         ][0]
         installer_url = get_curtin_installer_url(node)
-        self.assertEqual(
-            (
-                f"http://{cluster_ip}:5248/images/{image.filename_on_disk}/"
-                f"{osystem}/{arch}/{subarch}/{series}/"
-                f"{image.resource_set.label}/{image.filename}"
-            ),
-            installer_url,
-        )
+        assert (
+            f"http://{cluster_ip}:5248/images/{image.filename_on_disk}/"
+            f"{osystem}/{arch}/{subarch}/{series}/"
+            f"{image.resource_set.label}/{image.filename}"
+        ) == installer_url
 
     # XXX: roaksoax LP: #1739761 - Deploying precise is now done using
     # the commissioning ephemeral environment.
@@ -2189,14 +2184,11 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
             f for f in res.sets.first().files.all() if f.filetype == image_type
         ][0]
         installer_url = get_curtin_installer_url(node)
-        self.assertEqual(
-            (
-                f"fsimage:http://{cluster_ip}:5248/images/{image.filename_on_disk}/"
-                f"{osystem}/{arch}/generic/{series}/"
-                f"{image.resource_set.label}/{image.filename}"
-            ),
-            installer_url,
-        )
+        assert (
+            f"fsimage:http://{cluster_ip}:5248/images/{image.filename_on_disk}/"
+            f"{osystem}/{arch}/generic/{series}/"
+            f"{image.resource_set.label}/{image.filename}"
+        ) == installer_url
 
     def test_get_curtin_installer_url_returns_cp_for_squashfs(self):
         osystem, releases = make_usable_osystem(self)
@@ -2214,7 +2206,7 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
         self.make_boot_image_for_node(node, image_type=image_type)
 
         installer_url = get_curtin_installer_url(node)
-        self.assertEqual("cp:///media/root-ro", installer_url)
+        assert "cp:///media/root-ro" == installer_url
 
     def test_get_curtin_installer_url_fails_if_no_boot_image(self):
         osystem, releases = make_usable_osystem(self)
@@ -2231,42 +2223,35 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
             node, purpose=BOOT_IMAGE_PURPOSE.BOOTLOADER
         )
 
-        error = self.assertRaises(
-            MissingBootImage, get_curtin_installer_url, node
-        )
+        with pytest.raises(MissingBootImage) as error:
+            get_curtin_installer_url(node)
         arch, subarch = architecture.split("/")
         msg = (
             "No image could be found for the given selection: "
             "os=%s, arch=%s, subarch=%s, series=%s, purpose=xinstall."
             % (osystem, arch, subarch, node.get_distro_series())
         )
-        self.assertIn(msg, "%s" % error)
+        assert msg in str(error.value)
 
     def test_get_preseed_type_for_commissioning(self):
         node = factory.make_Node(status=NODE_STATUS.COMMISSIONING)
-        self.assertEqual(
-            PRESEED_TYPE.COMMISSIONING, get_preseed_type_for(node)
-        )
+        assert PRESEED_TYPE.COMMISSIONING == get_preseed_type_for(node)
 
     def test_get_preseed_type_for_disk_erasing(self):
         node = factory.make_Node(status=NODE_STATUS.DISK_ERASING)
-        self.assertEqual(
-            PRESEED_TYPE.COMMISSIONING, get_preseed_type_for(node)
-        )
+        assert PRESEED_TYPE.COMMISSIONING == get_preseed_type_for(node)
 
     def test_get_preseed_type_for_curtin(self):
         node = factory.make_Node(status=NODE_STATUS.DEPLOYING)
         self.make_boot_image_for_node(node, "xinstall")
-        self.assertEqual(PRESEED_TYPE.CURTIN, get_preseed_type_for(node))
+        assert PRESEED_TYPE.CURTIN == get_preseed_type_for(node)
 
     def test_get_preseed_type_for_poweroff(self):
         # A 'ready' node isn't supposed to be powered on and thus
         # will get a 'commissioning' preseed in order to be powered
         # down.
         node = factory.make_Node(status=NODE_STATUS.READY)
-        self.assertEqual(
-            PRESEED_TYPE.COMMISSIONING, get_preseed_type_for(node)
-        )
+        assert PRESEED_TYPE.COMMISSIONING == get_preseed_type_for(node)
 
     def test_get_preseed_type_for_ephemeral_deployment(self):
         # A diskless node is one that it is ephemerally deployed.
@@ -2275,90 +2260,80 @@ XJzKwRUEuJlIkVEZ72OtuoUMoBrjuADRlJQUW0ZbcmpOxjK1c6w08nhSvA==
             with_boot_disk=False,
             ephemeral_deploy=True,
         )
-        self.assertEqual(
-            PRESEED_TYPE.COMMISSIONING, get_preseed_type_for(node)
-        )
+        assert PRESEED_TYPE.COMMISSIONING == get_preseed_type_for(node)
 
 
-class TestPreseedMethods(BootImageHelperMixin, MAASTransactionServerTestCase):
+@pytest.mark.allow_transactions
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestPreseedMethods(BootImageHelperMixin):
     """Tests for `get_enlist_preseed` and `get_preseed`.
 
     These tests check that the preseed templates render and 'look right'.
     """
 
-    def setUp(self):
-        super().setUp()
-        self.patch(dnspublications_module, "post_commit_do")
+    @pytest.fixture(autouse=True)
+    def _setup(self, mocker):
+        mocker.patch.object(
+            dnspublications_module, "post_commit_do", create=True
+        )
 
     def assertSystemInfo(self, config):
         system_info = config.get("system_info")
-        self.assertEqual(
-            system_info,
-            {
-                "package_mirrors": [
-                    {
-                        "arches": ["i386", "amd64"],
-                        "search": {
-                            "primary": [
-                                PackageRepository.get_main_archive().url
-                            ],
-                            "security": [
-                                PackageRepository.get_main_archive().url
-                            ],
-                        },
-                        "failsafe": {
-                            "primary": "http://archive.ubuntu.com/ubuntu",
-                            "security": "http://security.ubuntu.com/ubuntu",
-                        },
+        assert system_info == {
+            "package_mirrors": [
+                {
+                    "arches": ["i386", "amd64"],
+                    "search": {
+                        "primary": [PackageRepository.get_main_archive().url],
+                        "security": [PackageRepository.get_main_archive().url],
                     },
-                    {
-                        "arches": ["default"],
-                        "search": {
-                            "primary": [
-                                PackageRepository.get_ports_archive().url
-                            ],
-                            "security": [
-                                PackageRepository.get_ports_archive().url
-                            ],
-                        },
-                        "failsafe": {
-                            "primary": "http://ports.ubuntu.com/ubuntu-ports",
-                            "security": "http://ports.ubuntu.com/ubuntu-ports",
-                        },
+                    "failsafe": {
+                        "primary": "http://archive.ubuntu.com/ubuntu",
+                        "security": "http://security.ubuntu.com/ubuntu",
                     },
-                ]
-            },
-        )
+                },
+                {
+                    "arches": ["default"],
+                    "search": {
+                        "primary": [PackageRepository.get_ports_archive().url],
+                        "security": [
+                            PackageRepository.get_ports_archive().url
+                        ],
+                    },
+                    "failsafe": {
+                        "primary": "http://ports.ubuntu.com/ubuntu-ports",
+                        "security": "http://ports.ubuntu.com/ubuntu-ports",
+                    },
+                },
+            ]
+        }
 
     def assertAptConfig(self, config, apt_proxy):
         apt = config.get("apt")
-        self.assertEqual(
-            apt,
-            {
-                "preserve_sources_list": False,
-                "primary": [
-                    {
-                        "arches": ["amd64", "i386"],
-                        "uri": PackageRepository.get_main_archive().url,
-                    },
-                    {
-                        "arches": ["default"],
-                        "uri": PackageRepository.get_ports_archive().url,
-                    },
-                ],
-                "proxy": apt_proxy,
-                "security": [
-                    {
-                        "arches": ["amd64", "i386"],
-                        "uri": PackageRepository.get_main_archive().url,
-                    },
-                    {
-                        "arches": ["default"],
-                        "uri": PackageRepository.get_ports_archive().url,
-                    },
-                ],
-            },
-        )
+        assert apt == {
+            "preserve_sources_list": False,
+            "primary": [
+                {
+                    "arches": ["amd64", "i386"],
+                    "uri": PackageRepository.get_main_archive().url,
+                },
+                {
+                    "arches": ["default"],
+                    "uri": PackageRepository.get_ports_archive().url,
+                },
+            ],
+            "proxy": apt_proxy,
+            "security": [
+                {
+                    "arches": ["amd64", "i386"],
+                    "uri": PackageRepository.get_main_archive().url,
+                },
+                {
+                    "arches": ["default"],
+                    "uri": PackageRepository.get_ports_archive().url,
+                },
+            ],
+        }
 
     def test_get_preseed_returns_curtin_preseed(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -2368,11 +2343,11 @@ class TestPreseedMethods(BootImageHelperMixin, MAASTransactionServerTestCase):
         request = make_HttpRequest()
         preseed = get_preseed(request, node)
         curtin_url = f"{request.scheme}://{node.get_boot_rack_controller().fqdn}:5248/MAAS/metadata/curtin"
-        self.assertIn(curtin_url.encode("utf-8"), preseed)
+        assert curtin_url.encode("utf-8") in preseed
 
     def test_get_enlist_preseed_returns_enlist_preseed(self):
         preseed = get_enlist_preseed(make_HttpRequest())
-        self.assertTrue(preseed.startswith(b"#cloud-config"))
+        assert preseed.startswith(b"#cloud-config")
 
     def test_get_preseed_returns_commissioning_preseed(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -2380,7 +2355,7 @@ class TestPreseedMethods(BootImageHelperMixin, MAASTransactionServerTestCase):
             status=NODE_STATUS.COMMISSIONING,
         )
         preseed = get_preseed(make_HttpRequest(), node)
-        self.assertIn(b"#cloud-config", preseed)
+        assert b"#cloud-config" in preseed
 
     def test_get_preseed_returns_comm_preseed_for_ephemeral_deployment(self):
         # A diskless node is one that it is ephemerally deployed.
@@ -2390,7 +2365,7 @@ class TestPreseedMethods(BootImageHelperMixin, MAASTransactionServerTestCase):
             with_boot_disk=False,
         )
         preseed = get_preseed(make_HttpRequest(), node)
-        self.assertIn(b"#cloud-config", preseed)
+        assert b"#cloud-config" in preseed
 
     def test_get_preseed_returns_commissioning_preseed_for_disk_erasing(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -2398,11 +2373,16 @@ class TestPreseedMethods(BootImageHelperMixin, MAASTransactionServerTestCase):
             status=NODE_STATUS.DISK_ERASING,
         )
         preseed = get_preseed(make_HttpRequest(), node)
-        self.assertIn(b"#cloud-config", preseed)
+        assert b"#cloud-config" in preseed
 
 
-class TestPreseedURLs(BootImageHelperMixin, MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "mock_openfga", "mock_start_workflows")
+class TestPreseedURLs(BootImageHelperMixin):
     """Tests for functions that return preseed URLs."""
+
+    @pytest.fixture(autouse=True)
+    def _setup(self):
+        self.client = MAASSensibleClient()
 
     def test_compose_enlistment_preseed_url_links_to_enlistment_preseed(self):
         response = self.client.get(
@@ -2410,27 +2390,24 @@ class TestPreseedURLs(BootImageHelperMixin, MAASServerTestCase):
             HTTP_HOST="testserver",
         )
         request = make_HttpRequest(http_host="testserver")
-        self.assertEqual(
-            (http.client.OK, get_enlist_preseed(request)),
-            (response.status_code, response.content),
+        assert (http.client.OK, get_enlist_preseed(request)) == (
+            response.status_code,
+            response.content,
         )
 
     def test_compose_enlistment_preseed_url_returns_absolute_link(self):
         maas_url = factory.make_simple_http_url(path="")
-        self.useFixture(RegionConfigurationFixture(maas_url=maas_url))
-
-        self.assertTrue(compose_enlistment_preseed_url().startswith(maas_url))
+        with RegionConfigurationFixture(maas_url=maas_url):
+            assert compose_enlistment_preseed_url().startswith(maas_url)
 
     def test_compose_enlistment_preseed_url_returns_abs_link_wth_rack(self):
         maas_url = factory.make_simple_http_url(path="")
-        self.useFixture(RegionConfigurationFixture(maas_url=maas_url))
-        rack_controller = factory.make_RackController(url=maas_url)
+        with RegionConfigurationFixture(maas_url=maas_url):
+            rack_controller = factory.make_RackController(url=maas_url)
 
-        self.assertTrue(
-            compose_enlistment_preseed_url(
+            assert compose_enlistment_preseed_url(
                 rack_controller=rack_controller
-            ).startswith(maas_url),
-        )
+            ).startswith(maas_url)
 
     def test_compose_preseed_url_links_to_preseed_for_node(self):
         node = factory.make_Node_with_Interface_on_Subnet(
@@ -2446,15 +2423,13 @@ class TestPreseedURLs(BootImageHelperMixin, MAASServerTestCase):
             HTTP_HOST="testserver",
         )
         request = make_HttpRequest(http_host="testserver")
-        self.assertEqual(
-            (http.client.OK, get_preseed(request, node)),
-            (response.status_code, response.content),
+        assert (http.client.OK, get_preseed(request, node)) == (
+            response.status_code,
+            response.content,
         )
 
     def test_compose_preseed_url_returns_absolute_link(self):
-        self.assertTrue(
-            compose_preseed_url(
-                factory.make_Node_with_Interface_on_Subnet(),
-                base_url=self.rack_controller.url,
-            ).startswith("http://")
-        )
+        assert compose_preseed_url(
+            factory.make_Node_with_Interface_on_Subnet(),
+            base_url=self.rack_controller.url,
+        ).startswith("http://")

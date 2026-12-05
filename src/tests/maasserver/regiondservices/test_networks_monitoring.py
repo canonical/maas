@@ -3,6 +3,7 @@
 
 """Tests for networks monitor."""
 
+import pytest
 from twisted.internet import reactor
 from twisted.internet.defer import Deferred, inlineCallbacks
 
@@ -11,7 +12,6 @@ from maasserver.regiondservices.networks_monitoring import (
 )
 from maasserver.testing.config import RegionConfigurationFixture
 from maasserver.testing.factory import factory
-from maasserver.testing.testcase import MAASTransactionServerTestCase
 from maasserver.utils.threads import deferToDatabase
 from maastesting.crochet import wait_for
 from maastesting.twisted import TwistedLoggerFixture
@@ -19,12 +19,30 @@ from provisioningserver.utils import services
 from provisioningserver.utils.testing import MAASIDFixture
 
 
-class TestRegionNetworksMonitoringService(MAASTransactionServerTestCase):
+@pytest.mark.allow_transactions
+@pytest.mark.usefixtures(
+    "maasdb", "transactional_maasdb", "maas_region_test", "factory"
+)
+class TestRegionNetworksMonitoringService:
     """Tests for `RegionNetworksMonitoringService`."""
 
-    def setUp(self):
-        super().setUp()
-        self.mock_refresh = self.patch(services, "refresh")
+    @pytest.fixture(autouse=True)
+    def _setup_test_helpers(self, mocker, request):
+        self._mocker = mocker
+        self._request = request
+        self.mock_refresh = mocker.patch.object(services, "refresh")
+
+    def patch(self, obj, attribute=None, value=None):
+        if attribute is None:
+            return self._mocker.patch(obj)
+        if value is None:
+            return self._mocker.patch.object(obj, attribute)
+        return self._mocker.patch.object(obj, attribute, value)
+
+    def useFixture(self, fixture):
+        fixture.setUp()
+        self._request.addfinalizer(fixture.cleanUp)
+        return fixture
 
     def wrap_deferred(self, obj, call_name):
         deferred = Deferred()
@@ -53,10 +71,9 @@ class TestRegionNetworksMonitoringService(MAASTransactionServerTestCase):
             service.startService()
             yield service.stopService()
 
-        self.assertIn(
+        assert (
             "Failed to update and/or record network interface configuration: "
-            "RegionController matching query does not exist",
-            logger.output,
+            "RegionController matching query does not exist" in logger.output
         )
 
     @wait_for()
@@ -78,6 +95,7 @@ class TestRegionNetworksMonitoringService(MAASTransactionServerTestCase):
         deferred = self.wrap_deferred(service, "do_action")
         yield service.startService()
         yield deferred
+        yield service.stopService()
         details = yield service.getRefreshDetails()
         region_token = yield deferToDatabase(region._get_token_for_controller)
         region_credentials = {
@@ -85,6 +103,8 @@ class TestRegionNetworksMonitoringService(MAASTransactionServerTestCase):
             "token_key": region_token.key,
             "token_secret": region_token.secret,
         }
-        self.assertEqual(
-            (example_url, region.system_id, region_credentials), details
-        )
+        assert (
+            example_url,
+            region.system_id,
+            region_credentials,
+        ) == details

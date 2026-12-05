@@ -230,7 +230,7 @@ Follow the isort configuration in `pyproject.toml`:
 
 - Write tests using `pytest` for new code
 - Follow existing test patterns in the subdirectory
-- Use appropriate fixtures (`db_connection`, `services_mock`, etc.)
+- See [TESTING.md](TESTING.md) for the pytest plugins, fixtures (`db_connection`, `services_mock`, `factory`, etc.), and `pytest.mark` markers available
 - Mock external dependencies appropriately
 - **Avoid trivial assertions**: Don't test obvious behavior or framework functionality
 - **Keep tests minimal**: Write only necessary tests that verify meaningful behavior
@@ -265,7 +265,7 @@ Key points:
     - Follow Django model conventions for existing models
     - Maintain backward compatibility with existing APIs
     - Add new functionality to service layer when possible
-- **Testing**: Use Django test fixtures and `testtools` (the legacy-style test base). Run tests with `bin/pytest` (or `make test`)
+- **Testing**: Run tests with `bin/pytest` (or `make test`). See [TESTING.md](TESTING.md) for fixtures and pytest plugins.
 - **Notes**: This is legacy code; prefer adding new features to the v3 API when feasible
 
 ### `src/maasapiserver`
@@ -280,7 +280,7 @@ Key points:
     - Define Pydantic models for requests/responses
     - Use `check_permissions` for authorization
     - Mock services in tests, not repositories
-- **Testing**: Use `APICommonTests`, `mocked_api_client*` fixtures
+- **Testing**: Use `ApiCommonTests` and `mocked_api_client*` fixtures; see [TESTING.md](TESTING.md#v3-service-layer--api-maasservicelayer-maasapiserver)
 - **Documentation**: Ensure OpenAPI spec stays accurate
 
 ### `src/maasservicelayer`
@@ -297,10 +297,7 @@ Key points:
     - Use `QuerySpec` for query filtering
     - Extend `BaseRepository` or `ReadOnlyRepository`
     - Extend `BaseService` or `ReadOnlyService`
-- **Testing**:
-    - Test repositories with real database (`db_connection` fixture)
-    - Test services with mocked repositories
-    - Use `RepositoryCommonTests` and `ServiceCommonTests` base classes
+- **Testing**: Test repositories against a real database, test services with mocked repositories, and use the `RepositoryCommonTests`/`ServiceCommonTests` base classes; see [TESTING.md](TESTING.md#v3-service-layer--api-maasservicelayer-maasapiserver)
 - **Database**: Keep table definitions in `db/tables.py` synchronized
 - **Migrations**: Use Alembic for schema migrations
 - **Notes**: Read `src/maasservicelayer/README.md` for detailed architecture
@@ -376,7 +373,7 @@ Key points:
     - Reusable test fixtures
     - Database setup helpers
     - Pytest plugins
-- **Notes**: Add reusable test utilities here
+- **Notes**: Add reusable test utilities here. See [TESTING.md](TESTING.md) for the pytest plugins already provided and how they fit together.
 
 ### `src/maasrackcontroller`
 
@@ -421,7 +418,7 @@ Key points:
 - **Key Patterns**:
     - Integration tests
     - End-to-end scenarios
-- **Notes**: Tests that span multiple components
+- **Notes**: Tests that span multiple components. See [TESTING.md](TESTING.md) for the test suite architecture, fixtures, and `pytest.mark` markers.
 
 ## Excluded Directories
 
@@ -450,6 +447,7 @@ cd src/host-info && go test ./...
 
 - Python configuration: `pyproject.toml`
 - Go configuration: `src/maasrackcontroller/go.mod`, `src/host-info/go.mod`
+- Test suite architecture, fixtures, pytest plugins, and markers: [TESTING.md](TESTING.md)
 - Service layer architecture: `src/maasservicelayer/README.md`
 - Database migrations: `src/maasservicelayer/db/alembic/`
 

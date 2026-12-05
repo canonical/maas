@@ -4,12 +4,12 @@ from typing import Optional
 
 from django import forms
 from django.http import HttpRequest
+import pytest
 
 from maasserver.enum import ENDPOINT_CHOICES
 from maasserver.forms import ConfigForm
 from maasserver.models import Config
 from maasserver.testing.factory import factory
-from maasserver.testing.testcase import MAASServerTestCase
 import maasservicelayer.models.configurations as maascommon_configuration
 import maasservicelayer.services.configurations as servicelayer_config_module
 
@@ -30,7 +30,8 @@ class StubCompositeForm(ConfigForm):
     non_config_field = forms.CharField(label="Field 2", max_length=10)
 
 
-class TestConfigForm(MAASServerTestCase):
+@pytest.mark.usefixtures("maasdb", "maas_region_test", "factory")
+class TestConfigForm:
     def _get_config_stub(self, config_name, default_value):
         class Field1Stub(maascommon_configuration.Config[Optional[str]]):
             name = config_name
@@ -57,8 +58,8 @@ class TestConfigForm(MAASServerTestCase):
         form = StubValidOptionForm({"maas_name": value})
         result = form.save(endpoint, request)
 
-        self.assertTrue(result, form._errors)
-        self.assertEqual(value, Config.objects.get_config("maas_name"))
+        assert result, form._errors
+        assert Config.objects.get_config("maas_name") == value
 
     def test_form_rejects_unknown_settings(self):
         value = factory.make_string(10)
@@ -66,9 +67,9 @@ class TestConfigForm(MAASServerTestCase):
         form = StubOptionForm({"field1": value, "field2": value2})
         valid = form.is_valid()
 
-        self.assertFalse(valid, form._errors)
-        self.assertIn("field1", form._errors)
-        self.assertIn("field2", form._errors)
+        assert not valid, form._errors
+        assert "field1" in form._errors
+        assert "field2" in form._errors
 
     def test_form_invalid_does_not_save_into_db(self):
         endpoint = factory.pick_choice(ENDPOINT_CHOICES)
@@ -78,27 +79,27 @@ class TestConfigForm(MAASServerTestCase):
         form = StubOptionForm({"field1": value_too_long, "field2": False})
         result = form.save(endpoint, request)
 
-        self.assertFalse(result, form._errors)
-        self.assertIn("field1", form._errors)
-        self.assertIsNone(Config.objects.get_config("field1"))
-        self.assertIsNone(Config.objects.get_config("field2"))
+        assert not result, form._errors
+        assert "field1" in form._errors
+        assert Config.objects.get_config("field1") is None
+        assert Config.objects.get_config("field2") is None
 
     def test_form_loads_initial_values(self):
         value = factory.make_string()
         Config.objects.set_config("field1", value)
         form = StubOptionForm()
 
-        self.assertEqual({"field1": value}, form.initial)
+        assert form.initial == {"field1": value}
 
-    def test_form_loads_initial_values_from_default_value(self):
+    def test_form_loads_initial_values_from_default_value(self, mocker):
         value = factory.make_string()
-        self.patch(
+        mocker.patch.object(
             servicelayer_config_module,
             "ConfigFactory",
-            value=self._get_factory_config_stub("field1", value),
+            self._get_factory_config_stub("field1", value),
         )
         form = StubOptionForm()
-        self.assertEqual({"field1": value}, form.initial)
+        assert form.initial == {"field1": value}
 
     def test_validates_composite_form(self):
         endpoint = factory.pick_choice(ENDPOINT_CHOICES)
@@ -111,5 +112,5 @@ class TestConfigForm(MAASServerTestCase):
         )
         result = form.save(endpoint, request)
 
-        self.assertTrue(result, form._errors)
-        self.assertEqual(value1, Config.objects.get_config("maas_name"))
+        assert result, form._errors
+        assert Config.objects.get_config("maas_name") == value1
