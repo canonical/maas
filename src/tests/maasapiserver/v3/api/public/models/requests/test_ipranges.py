@@ -27,7 +27,6 @@ from tests.fixtures import create_services_mock
 from tests.maasapiserver.fixtures.app import AsyncOpenFGAClientMock
 
 
-@pytest.mark.asyncio
 class TestIPRangeCreateRequest:
     TEST_IPV4_SUBNET = Subnet(
         id=0,

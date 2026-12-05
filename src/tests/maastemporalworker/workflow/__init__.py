@@ -34,6 +34,7 @@ from datetime import timedelta
 from typing import Generic, Optional, Type, TypeVar
 
 import pytest
+from temporalio import workflow
 from temporalio.client import WorkflowExecutionStatus
 from temporalio.service import RPCError
 from temporalio.worker import (
@@ -286,11 +287,13 @@ class WorkflowTestOutboundInterceptor(WorkflowOutboundInterceptor):
     async def start_child_workflow(
         self, input: StartChildWorkflowInput
     ) -> ChildWorkflowHandle:
-        self.temporal_calls.child_workflows.append(input)
+        if not workflow.unsafe.is_replaying():
+            self.temporal_calls.child_workflows.append(input)
         return await super().start_child_workflow(input)
 
     def start_activity(self, input: StartActivityInput) -> ActivityHandle:
-        self.temporal_calls.activities.append(input)
+        if not workflow.unsafe.is_replaying():
+            self.temporal_calls.activities.append(input)
         return super().start_activity(input)
 
 

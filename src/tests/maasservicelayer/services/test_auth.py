@@ -27,6 +27,8 @@ from maasservicelayer.services import AuthService, SecretsService, UsersService
 from maasservicelayer.services.secrets import SecretNotFound
 from maasservicelayer.services.tokens import RefreshTokenService
 
+TEST_JWT_KEY = "test-jwt-key-0123456789"
+
 
 @pytest.fixture(autouse=True)
 def prepare():
@@ -57,7 +59,7 @@ class TestAuthService:
         user = self._build_test_user()
         secrets_service_mock = Mock(SecretsService)
         refresh_tokens_service_mock = Mock(RefreshTokenService)
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
         refresh_tokens_service_mock.create_refresh_token.return_value = Mock()
         mocker.patch(
             "maasservicelayer.services.auth.token_hex",
@@ -86,13 +88,13 @@ class TestAuthService:
         user = self._build_test_user()
         secrets_service_mock = Mock(SecretsService)
         refresh_tokens_service_mock = Mock(RefreshTokenService)
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
         mocker.patch(
             "maasservicelayer.services.auth.token_hex",
             return_value="refresh_token_value",
         )
 
-        mock_jwt_token = JWT.create("123", user.username, user.id)
+        mock_jwt_token = JWT.create(TEST_JWT_KEY, user.username, user.id)
         mocker.patch(
             "maasservicelayer.services.auth.JWT.create",
             return_value=mock_jwt_token,
@@ -133,7 +135,7 @@ class TestAuthService:
             "maasservicelayer.services.auth.token_hex",
             return_value="refresh_token_hash_abc123",
         )
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
         refresh_tokens_service_mock.create_refresh_token.return_value = Mock()
 
         users_service_mock = Mock(UsersService)
@@ -187,7 +189,7 @@ class TestAuthService:
         user = self._build_test_user()
         secrets_service_mock = Mock(SecretsService)
         refresh_tokens_service_mock = Mock(RefreshTokenService)
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
 
         users_service_mock = Mock(UsersService)
         users_service_mock.get_one.return_value = user
@@ -210,7 +212,7 @@ class TestAuthService:
         user = self._build_test_user()
         secrets_service_mock = Mock(SecretsService)
         refresh_tokens_service_mock = Mock(RefreshTokenService)
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
         refresh_tokens_service_mock.create_refresh_token.return_value = Mock()
 
         users_service_mock = Mock(UsersService)
@@ -224,7 +226,7 @@ class TestAuthService:
         )
         tokens = await auth_service.login(user.username, "test")
         assert tokens.access_token.subject == user.username
-        assert AuthService.JWT_TOKEN_KEY == "123"
+        assert AuthService.JWT_TOKEN_KEY == TEST_JWT_KEY
         secrets_service_mock.get_simple_secret.assert_called_once_with(
             AuthService.MAAS_V3_JWT_KEY_SECRET
         )
@@ -265,7 +267,7 @@ class TestAuthService:
     async def test_decode_and_verify_token(self) -> None:
         secrets_service_mock = Mock(SecretsService)
         refresh_tokens_service_mock = Mock(RefreshTokenService)
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
         users_service_mock = Mock(UsersService)
         auth_service = AuthService(
             context=Context(),
@@ -273,7 +275,7 @@ class TestAuthService:
             users_service=users_service_mock,
             refresh_tokens_service=refresh_tokens_service_mock,
         )
-        jwt = JWT.create("123", "sub", 0)
+        jwt = JWT.create(TEST_JWT_KEY, "sub", 0)
         decoded_jwt = await auth_service.decode_and_verify_token(jwt.encoded)
         assert jwt.issuer == decoded_jwt.issuer
         assert decoded_jwt.subject == "sub"
@@ -282,12 +284,12 @@ class TestAuthService:
     @pytest.mark.parametrize(
         "key, invalid_token",
         [
-            ("123", ""),
+            (TEST_JWT_KEY, ""),
             # malformed
-            ("123", "eyJhbGciOi"),
+            (TEST_JWT_KEY, "eyJhbGciOi"),
             # Expired
             (
-                "123",
+                TEST_JWT_KEY,
                 "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhYSIsImlzcyI6Ik1BQVMiLCJpYXQiOjE3MDk3MjAzMTUsImV4cCI6MTcwOTcyMDkxNSwiYXVkIjoiYXBpIiwicm9sZXMiOltdfQ.DH7XiHnNokJ1dRJK8IZ0YItqZKihV7qzxfA8Mi0WpfI",
             ),
         ],
@@ -315,7 +317,7 @@ class TestAuthService:
     ) -> None:
         # signed with another key
         secrets_service_mock = Mock(SecretsService)
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
         users_service_mock = Mock(UsersService)
         refresh_tokens_service_mock = Mock(RefreshTokenService)
         auth_service = AuthService(
@@ -332,7 +334,7 @@ class TestAuthService:
         user = self._build_test_user()
         secrets_service_mock = Mock(SecretsService)
         refresh_tokens_service_mock = Mock(RefreshTokenService)
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
 
         users_service_mock = Mock(UsersService)
         auth_service = AuthService(
@@ -351,7 +353,7 @@ class TestAuthService:
     async def test_access_token_admin(self) -> None:
         admin = self._build_test_user(is_superuser=True)
         secrets_service_mock = Mock(SecretsService)
-        secrets_service_mock.get_simple_secret.return_value = "123"
+        secrets_service_mock.get_simple_secret.return_value = TEST_JWT_KEY
         refresh_tokens_service_mock = Mock(RefreshTokenService)
 
         users_service_mock = Mock(UsersService)
