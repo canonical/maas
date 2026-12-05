@@ -133,6 +133,60 @@ class TestNotificationsApi(ApiCommonTests):
         services_mock.notifications.list_active_for_user.assert_called_once()
         services_mock.notifications.list_all_for_user.assert_not_called()
 
+    @pytest.mark.parametrize("category", NotificationCategoryEnum)
+    @pytest.mark.parametrize("only_active", [True, False])
+    async def test_list_category(
+        self,
+        services_mock: Mock,
+        mocked_api_client_user: AsyncClient,
+        category: NotificationCategoryEnum,
+        only_active: bool,
+    ) -> None:
+        list_notifications = (
+            services_mock.notifications.list_active_for_user
+            if only_active
+            else services_mock.notifications.list_all_for_user
+        )
+        notification = TEST_NOTIFICATION.model_copy(
+            update={"category": category}
+        )
+        list_notifications.return_value = ListResult[Notification](
+            items=[notification], total=2
+        )
+        response = await mocked_api_client_user.get(
+            self.BASE_PATH,
+            params={
+                "category": category,
+                "only_active": str(only_active).lower(),
+                "size": 1,
+            },
+        )
+        assert response.status_code == 200
+        notifications_response = NotificationsListResponse(**response.json())
+        assert notifications_response.items[0].category == category
+        assert notifications_response.total == 2
+        next_link = f"{self.BASE_PATH}?page=2&size=1&category={category}"
+        if only_active:
+            next_link += "&only_active=true"
+        assert notifications_response.next == next_link
+        assert list_notifications.call_args.kwargs["query"] == QuerySpec(
+            where=NotificationsClauseFactory.with_category(category)
+        )
+
+    @pytest.mark.parametrize("category", ["invalid", "", "WARNING"])
+    async def test_list_invalid_category(
+        self,
+        services_mock: Mock,
+        mocked_api_client_user: AsyncClient,
+        category: str,
+    ) -> None:
+        response = await mocked_api_client_user.get(
+            self.BASE_PATH, params={"category": category}
+        )
+        assert response.status_code == 422
+        services_mock.notifications.list_all_for_user.assert_not_called()
+        services_mock.notifications.list_active_for_user.assert_not_called()
+
     async def test_get_by_id_user(
         self,
         services_mock: Mock,

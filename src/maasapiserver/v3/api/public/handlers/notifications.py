@@ -29,6 +29,7 @@ from maasapiserver.v3.auth.base import (
     get_authenticated_user,
 )
 from maasapiserver.v3.constants import V3_API_PREFIX
+from maascommon.enums.notifications import NotificationCategoryEnum
 from maascommon.openfga.base import MAASResourceEntitlement
 from maasservicelayer.db.filters import QuerySpec
 from maasservicelayer.db.repositories.notifications import (
@@ -53,6 +54,7 @@ class NotificationsHandler(Handler):
             200: {
                 "model": NotificationsListResponse,
             },
+            422: {"model": ValidationErrorBodyResponse},
         },
         response_model_exclude_none=True,
         status_code=200,
@@ -64,6 +66,10 @@ class NotificationsHandler(Handler):
             description="Wheter to return only the non-dismissed notifications",
             default=False,
         ),
+        category: Annotated[
+            NotificationCategoryEnum | None,
+            Query(description="Return only notifications with this category."),
+        ] = None,
         pagination_params: PaginationParams = Depends(),  # noqa: B008
         authenticated_user: AuthenticatedUser | None = Depends(  # noqa: B008
             get_authenticated_user
@@ -71,12 +77,18 @@ class NotificationsHandler(Handler):
         services: ServiceCollectionV3 = Depends(services),  # noqa: B008
     ) -> NotificationsListResponse:
         assert authenticated_user is not None
+        query = QuerySpec(
+            where=NotificationsClauseFactory.with_category(category)
+            if category is not None
+            else None
+        )
         if only_active:
             notifications_for_user = (
                 await services.notifications.list_active_for_user(
                     page=pagination_params.page,
                     size=pagination_params.size,
                     user=authenticated_user,
+                    query=query,
                 )
             )
         else:
@@ -85,8 +97,21 @@ class NotificationsHandler(Handler):
                     page=pagination_params.page,
                     size=pagination_params.size,
                     user=authenticated_user,
+                    query=query,
                 )
             )
+        next_link = None
+        if notifications_for_user.has_next(
+            pagination_params.page, pagination_params.size
+        ):
+            next_link = (
+                f"{V3_API_PREFIX}/notifications?"
+                f"{pagination_params.to_next_href_format()}"
+            )
+            if category is not None:
+                next_link += f"&category={category}"
+            if only_active:
+                next_link += "&only_active=true"
         return NotificationsListResponse(
             items=[
                 NotificationResponse.from_model(
@@ -96,14 +121,7 @@ class NotificationsHandler(Handler):
                 for n in notifications_for_user.items
             ],
             total=notifications_for_user.total,
-            next=(
-                f"{V3_API_PREFIX}/notifications?"
-                f"{pagination_params.to_next_href_format()}"
-                if notifications_for_user.has_next(
-                    pagination_params.page, pagination_params.size
-                )
-                else None
-            ),
+            next=next_link,
         )
 
     @handler(
