@@ -13,7 +13,7 @@ A more complex installation might include deploying the MAAS region on a separat
 
 For more advanced use cases, you may want to deploy multiple region controllers separately to rack controllers for high availability. This can be achieved with manual installation of MAAS snaps onto each machine and configuring them as region or rack controllers respectively. See [Manage high availability](/how-to-guides/manage-high-availability.md) for more information.
 
-An alternative approach is to use [Juju](https://canonical.com/juju) to deploy high availability Charmed MAAS. This simplifies the installation process and provides a consistent and repeatable way to deploy MAAS at scale. See the [GitHub repository](https://github.com/canonical/maas-terraform-modules) for more information.
+An alternative approach is to use [Juju](https://canonical.com/juju) to deploy high availability Charmed MAAS. This simplifies the installation process and provides a consistent and repeatable way to deploy MAAS at scale. See [Charmed MAAS Terraform Deployment](/reference/configuration-guides/charmed-maas-terraform-deployment.md) for an overview of the components, and the [GitHub repository](https://github.com/canonical/charmed-maas-terraform-deployment) for deployment instructions.
 
 ## Related documentation
 
