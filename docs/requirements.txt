@@ -22,7 +22,6 @@ sphinx-ubuntu-images==0.1.0
 sphinx-youtube-links==0.1.0
 
 # Vale
-rst2html==2020.7.4
 vale==3.13.0.0
 
 # Bare minimum MAAS dependencies for API documentation generation
