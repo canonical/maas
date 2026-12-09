@@ -64,9 +64,9 @@ def setup_testenv(monkeypatch, tmpdir):
 def _rack_legacy_secret():
     """Provision MAAS_SECRET once per worker for the rack-legacy leg.
 
-    Under nose, `rack_script.py` reads the shared secret and installs it
-    in `MAAS_SECRET` at process start, so every test sees it regardless
-    of order. The 2 certificate tests in `test_clusterservice.py` call
+    `rack_script.py` reads the shared secret and installs it in
+    `MAAS_SECRET` at process start, so every test sees it regardless of
+    order. The 2 certificate tests in `test_clusterservice.py` call
     `fernet_encrypt_psk`, which raises `MissingSharedSecret` when no
     prior test in the worker set it. At high xdist worker counts those
     tests can land in a worker where nothing set it first, making them
@@ -87,13 +87,13 @@ def clean_globals(tmpdir):
         var.clear_cached()
         var._path = lambda: base_path / var.name  # noqa: B023
 
-    # Under nose the in-memory MAAS_SECRET persists across tests in a
-    # process (set by an earlier test's side effect). The rack-legacy leg
-    # (run with MAAS_PYTEST_NO_CROCHET=1) relies on that
-    # persistence: 2 certificate tests in test_clusterservice.py call
-    # fernet_encrypt_psk, which needs a secret set by a prior test, and
-    # fail with MissingSharedSecret when it's cleared per-test. Skip the
-    # clear in that mode; explicit .set(value) calls still take effect.
+    # In the rack-legacy leg (run with MAAS_PYTEST_NO_CROCHET=1),
+    # MAAS_SECRET is set once per worker session by _rack_legacy_secret
+    # above and relied upon across tests in that worker: 2 certificate
+    # tests in test_clusterservice.py call fernet_encrypt_psk, which
+    # needs a secret set by a prior test, and fail with
+    # MissingSharedSecret if it's cleared per-test. Skip the clear in
+    # that mode; explicit .set(value) calls still take effect.
     if not os.environ.get("MAAS_PYTEST_NO_CROCHET"):
         MAAS_SECRET.set(None)
     yield

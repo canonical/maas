@@ -234,12 +234,13 @@ class TestBlockDevices(APITestCase.ForUser):
         self.assertEqual(len(parsed_devices), 1)
         [parsed_device] = parsed_devices
         # Check whether the filesystems are what we expect them to be
+        partitions_by_id = {p["id"]: p for p in parsed_device["partitions"]}
         self.assertEqual(
-            parsed_device["partitions"][0]["filesystem"]["uuid"],
+            partitions_by_id[partition1.id]["filesystem"]["uuid"],
             filesystem1.uuid,
         )
         self.assertEqual(
-            parsed_device["partitions"][1]["filesystem"]["uuid"],
+            partitions_by_id[partition2.id]["filesystem"]["uuid"],
             filesystem2.uuid,
         )
 
@@ -395,14 +396,15 @@ class TestBlockDeviceAPI(APITestCase.ForUser):
             http.client.OK, response.status_code, response.content
         )
         parsed_device = json_load_bytes(response.content)
-        partition1_details = parsed_device["partitions"][0]
+        partitions_by_id = {p["id"]: p for p in parsed_device["partitions"]}
+        partition1_details = partitions_by_id[partition1.id]
         self.assertEqual(
             partition1_details.get("bootable"), partition1.bootable
         )
         self.assertEqual(partition1_details.get("id"), partition1.id)
         self.assertEqual(partition1_details.get("size"), partition1.size)
         self.assertEqual(partition1_details.get("uuid"), partition1.uuid)
-        partition2_details = parsed_device["partitions"][1]
+        partition2_details = partitions_by_id[partition2.id]
         self.assertEqual(
             partition2_details.get("bootable"), partition2.bootable
         )
@@ -434,6 +436,7 @@ class TestBlockDeviceAPI(APITestCase.ForUser):
             http.client.OK, response.status_code, response.content
         )
         parsed_device = json_load_bytes(response.content)
+        partitions_by_id = {p["id"]: p for p in parsed_device["partitions"]}
         self.assertEqual(
             {
                 "fstype": filesystem1.fstype,
@@ -442,7 +445,7 @@ class TestBlockDeviceAPI(APITestCase.ForUser):
                 "mount_point": filesystem1.mount_point,
                 "mount_options": filesystem1.mount_options,
             },
-            parsed_device["partitions"][0]["filesystem"],
+            partitions_by_id[partition1.id]["filesystem"],
         )
         self.assertEqual(
             {
@@ -452,7 +455,7 @@ class TestBlockDeviceAPI(APITestCase.ForUser):
                 "mount_point": filesystem2.mount_point,
                 "mount_options": filesystem2.mount_options,
             },
-            parsed_device["partitions"][1]["filesystem"],
+            partitions_by_id[partition2.id]["filesystem"],
         )
 
     def test_read_returns_system_id(self):
