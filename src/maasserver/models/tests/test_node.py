@@ -10008,6 +10008,35 @@ class TestNode_Start(MAASTransactionServerTestCase):
                 SCRIPT_STATUS.ABORTED, reload_object(script_result).status
             )
 
+    def test_start_bmc_unavailable_clears_owner_when_reverting_to_ready(self):
+        user = factory.make_User()
+        node = reload_object(factory.make_Node(status=NODE_STATUS.READY))
+        old_status = node.update_status(NODE_STATUS.COMMISSIONING)
+        node.owner = user
+        node.save()
+
+        node._start_bmc_unavailable(user, old_status)
+
+        node = reload_object(node)
+        self.assertEqual(NODE_STATUS.READY, node.status)
+        self.assertIsNone(node.owner)
+
+    def test_start_bmc_unavailable_keeps_owner_when_reverting_to_allocated(
+        self,
+    ):
+        user = factory.make_User()
+        node = reload_object(
+            factory.make_Node(status=NODE_STATUS.ALLOCATED, owner=user)
+        )
+        old_status = node.update_status(NODE_STATUS.DEPLOYING)
+        node.save()
+
+        node._start_bmc_unavailable(user, old_status)
+
+        node = reload_object(node)
+        self.assertEqual(NODE_STATUS.ALLOCATED, node.status)
+        self.assertEqual(user, node.owner)
+
     def test_storage_layout_issues_is_invalid_no_boot_arm64_non_efi(self):
         node = factory.make_Node(
             osystem="ubuntu",
