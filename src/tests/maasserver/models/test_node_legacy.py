@@ -59,6 +59,7 @@ from maasserver.exceptions import (
     NodeStateViolation,
     PowerProblem,
     StaticIPAddressExhaustion,
+    StaticIPAddressUnavailable,
 )
 from maasserver.models import (
     Bcache,
@@ -9890,6 +9891,151 @@ class TestNode_Start:
 
         auto_ip = reload_object(auto_ip)
         assert third_ip.ip == auto_ip.ip
+        assert auto_ip.temp_expires_on is None
+
+    def _setup_rack_for_ip_check(self, mocker, node_interface, subnet):
+        # A rack controller with an interface on the node's subnet and
+        # neighbour discovery enabled, so the IP check is performed.
+        rack = factory.make_RackController()
+        rack.current_config.interface_set.all().delete()
+        rackif = factory.make_Interface(vlan=node_interface.vlan, node=rack)
+        rackif.neighbour_discovery_state = True
+        with post_commit_hooks:
+            rackif.save()
+            rackif.link_subnet(
+                INTERFACE_LINK_TYPE.STATIC,
+                subnet,
+                factory.pick_ip_in_Subnet(subnet),
+            )
+        client = Mock()
+        client.ident = rack.system_id
+        mocker.patch.object(node_module, "getAllClients").return_value = [
+            client
+        ]
+        return client
+
+    def _answer_ip_check(self, client, mac_address):
+        # Answer the first check with the address in use by the given MAC
+        # (the machine itself, still running with the address it is about
+        # to receive); any later check reports the address as free.
+        answered = []
+
+        def check_ips(command, ip_addresses):
+            results = []
+            for ip in ip_addresses:
+                used = not answered
+                answered.append(ip["ip_address"])
+                results.append(
+                    {
+                        "ip_address": ip["ip_address"],
+                        "used": used,
+                        "mac_address": mac_address if used else None,
+                    }
+                )
+            return defer.succeed({"ip_addresses": results})
+
+        client.side_effect = check_ips
+        return answered
+
+    def _make_node_for_ip_check(self, mocker, user, is_dpu, reserve_ip):
+        node = self.make_acquired_node_with_interface(
+            mocker, user, power_type="manual"
+        )
+        if is_dpu:
+            node.is_dpu = True
+            node.save()
+        node_interface = node.get_boot_interface()
+        # The machine can answer through a port other than the one the
+        # address is claimed for, and it may have MAC-less interfaces
+        # (e.g. a VLAN) that the check must skip.
+        other_interface = factory.make_Interface(
+            vlan=node_interface.vlan, node=node
+        )
+        factory.make_Interface(
+            iftype=INTERFACE_TYPE.VLAN, node=node, parents=[other_interface]
+        )
+        [auto_ip] = node_interface.ip_addresses.filter(
+            alloc_type=IPADDRESS_TYPE.AUTO
+        )
+        reserved_ip = None
+        if reserve_ip:
+            reserved_ip = factory.make_ReservedIP(
+                ip=factory.pick_ip_in_Subnet(auto_ip.subnet),
+                subnet=auto_ip.subnet,
+                mac_address=node_interface.mac_address,
+            )
+        client = self._setup_rack_for_ip_check(
+            mocker, node_interface, auto_ip.subnet
+        )
+        return (
+            node,
+            node_interface,
+            other_interface,
+            auto_ip,
+            reserved_ip,
+            client,
+        )
+
+    @pytest.mark.parametrize(
+        "answer_from",
+        ["boot_interface", "other_interface", "no_mac", "unrelated_host"],
+    )
+    @pytest.mark.parametrize(
+        "reserve_ip", [True, False], ids=["reserved_ip", "auto_ip"]
+    )
+    @pytest.mark.parametrize("is_dpu", [True, False], ids=["dpu", "non_dpu"])
+    def test_claims_ip_answered_by_own_interfaces(
+        self, mocker, is_dpu, reserve_ip, answer_from
+    ):
+        user = factory.make_User()
+        node, node_interface, other_interface, auto_ip, reserved_ip, client = (
+            self._make_node_for_ip_check(mocker, user, is_dpu, reserve_ip)
+        )
+        if answer_from == "boot_interface":
+            # The rack may report the MAC in a different case.
+            answer_mac = node_interface.mac_address.upper()
+        elif answer_from == "other_interface":
+            answer_mac = other_interface.mac_address
+        elif answer_from == "no_mac":
+            answer_mac = None
+        else:
+            answer_mac = factory.make_mac_address()
+
+        answered = self._answer_ip_check(client, answer_mac)
+        # A DPU may keep an address that is answered by the DPU itself,
+        # through any of its own interfaces; any other answer means the
+        # address is in use by another host.
+        expect_claimed = is_dpu and answer_from in (
+            "boot_interface",
+            "other_interface",
+        )
+
+        if not expect_claimed and reserve_ip:
+            # The reserved IP is in use by another host: the deployment is
+            # stopped instead of assigning a different address.
+            with pytest.raises(
+                StaticIPAddressUnavailable,
+                match=r"seems to be in use by another host",
+            ):
+                with post_commit_hooks:
+                    node.start(user)
+            return
+
+        with post_commit_hooks:
+            node.start(user)
+
+        auto_ip = reload_object(auto_ip)
+        if expect_claimed:
+            # The machine itself holds the address: it is claimed as is
+            # and no other address is tried.
+            expected_ip = reserved_ip.ip if reserve_ip else answered[0]
+            assert auto_ip.ip == expected_ip
+            assert client.call_count == 1
+        else:
+            # The address is skipped and another one is claimed instead.
+            assert client.call_count == 2
+            assert answered[0] != auto_ip.ip
+            assert answered[1] == auto_ip.ip
         assert auto_ip.temp_expires_on is None
 
     def test_claims_auto_ip_addresses_skips_used_ip_discovery_disabled(
