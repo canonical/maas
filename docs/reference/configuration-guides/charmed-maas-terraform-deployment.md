@@ -1,6 +1,6 @@
 # Charmed MAAS Terraform Deployment
 
-[`charmed-maas-terraform-deployment`](https://github.com/canonical/charmed-maas-terraform-deployment) is the standard way to deploy MAAS in production at any scale. It also simplifies day-2 operations such as upgrades, backups and restores.
+[`charmed-maas-terraform-deployment`](https://github.com/canonical/charmed-maas-terraform-deployment) is the standard way to deploy MAAS regions in production at any scale. It also simplifies day-2 operations such as upgrades, backups and restores.
 
 To achieve this, the solution deploys Charmed MAAS using [Juju](https://canonical.com/juju), along with other charmed applications to provide a high availability setup. The deployment is made repeatable and reliable using [Terraform](https://developer.hashicorp.com/terraform) modules, and can be orchestrated using [Terragrunt](https://terragrunt.com/) Units and Stacks to manage dependencies between modules.
 
@@ -13,7 +13,7 @@ The deployment is split into three Terraform modules, applied in order. Each mod
 | Stage | Module | Purpose |
 |:---|:---|:---|
 | 1 | [`terraform-juju-controller`](https://github.com/juju/terraform-juju-controller) | Optional. Bootstraps the Juju controller onto the cloud. Provided by the Juju project; skip it if you already have a controller. |
-| 2 | `maas-deploy` | Creates a Juju model (or reuses an existing one through `model_uuid`), then deploys and relates the MAAS region, PostgreSQL, and other charmed applications such as HAProxy, Keepalived, and S3 integrators. |
+| 2 | `maas-deploy` | Creates a Juju model (or reuses an existing one through `model_uuid`), then deploys and relates the MAAS region, PostgreSQL, and supporting charmed applications such as HAProxy, Keepalived, and S3 integrators. |
 | 3 | `maas-config` | Performs the initial MAAS configuration through the [MAAS Terraform provider](/reference/configuration-guides/terraform.md): boot sources and image selections, MAAS settings, package repositories, tags, domains and DNS records, and node scripts. |
 
 The repository provides a generic Terragrunt unit for each MAAS module, and example stacks that run all three of them in order. Each module's outputs feed the next: the Juju controller to `maas-deploy`, then the MAAS API URL and key to `maas-config`.
@@ -146,7 +146,7 @@ flowchart TB
 
 - **Cloud**: required for the deployment.  It provides the infrastructure that Juju deploys onto. Juju provisions LXD containers and virtual machines as Juju machines, then deploys the charmed applications into them. The modules are developed and tested on LXD clouds, but Juju [supports other clouds](https://documentation.ubuntu.com/juju/3.6/reference/cloud/).
 - **Juju controller**: manages the lifecycle of the deployed charmed applications ([learn more](https://documentation.ubuntu.com/juju/3.6/reference/controller/)).
-- **MAAS region**: the MAAS snap deployed as a charm ([`maas-region`](https://charmhub.io/maas-region)). In region-only mode, rack controllers are outside the scope of this deployment; see [How to enroll rack controllers](https://github.com/canonical/charmed-maas-terraform-deployment/blob/main/docs/How-to%20guides/how_to_enroll_rack_controllers.md).
+- **MAAS region**: the MAAS snap deployed as a charm ([`maas-region`](https://charmhub.io/maas-region)). It can be initialized as region+rack or region only mode. In region-only mode, rack controllers are outside the scope of this deployment; see [How to enroll rack controllers](https://github.com/canonical/charmed-maas-terraform-deployment/blob/main/docs/How-to%20guides/how_to_enroll_rack_controllers.md).
 - **PostgreSQL**: provides the database to the maas-region units ([Charmed PostgreSQL](https://canonical-charmed-postgresql.readthedocs-hosted.com/16/)).
 - **HAProxy and Keepalived**: HAProxy ([`haproxy`](https://charmhub.io/haproxy)) load-balances the MAAS API across the region units. Keepalived ([`keepalived`](https://charmhub.io/keepalived)) is a subordinate charm that manages an optional virtual IP address.
 - **S3 integrators**: connect the MAAS and PostgreSQL charms to S3 storage for backups ([`s3-integrator`](https://charmhub.io/s3-integrator)).
