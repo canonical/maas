@@ -144,7 +144,7 @@ flowchart TB
   class MAAS_MACHINES configManaged
 ```
 
-- **Cloud**: required for the deployment.  It provides the infrastructure that Juju deploys onto. Juju provisions LXD containers and virtual machines as Juju machines, then deploys the charms into them. The modules are developed and tested on LXD clouds, but Juju [supports other clouds](https://documentation.ubuntu.com/juju/3.6/reference/cloud/).
+- **Cloud**: required for the deployment.  It provides the infrastructure that Juju deploys onto. Juju provisions LXD containers and virtual machines as Juju machines, then deploys the charmed applications into them. The modules are developed and tested on LXD clouds, but Juju [supports other clouds](https://documentation.ubuntu.com/juju/3.6/reference/cloud/).
 - **Juju controller**: manages the lifecycle of the deployed charms ([learn more](https://documentation.ubuntu.com/juju/3.6/reference/controller/)).
 - **MAAS region**: the MAAS snap deployed as a charm ([`maas-region`](https://charmhub.io/maas-region)). In region-only mode, rack controllers are outside the scope of this deployment; see [How to enroll rack controllers](https://github.com/canonical/charmed-maas-terraform-deployment/blob/main/docs/How-to%20guides/how_to_enroll_rack_controllers.md).
 - **PostgreSQL**: provides the database to the maas-region units ([Charmed PostgreSQL](https://canonical-charmed-postgresql.readthedocs-hosted.com/16/)).
