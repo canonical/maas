@@ -5,6 +5,7 @@
 :maxdepth: 2
 
 installation-requirements
+charmed-maas-terraform-deployment
 cloud-init
 configuration-tables
 fips-mode
