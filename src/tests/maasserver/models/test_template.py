@@ -10,7 +10,7 @@ from maasserver.models.template import Template
 
 
 @pytest.mark.usefixtures("maasdb", "maas_region_test", "factory")
-class TemplateTest:
+class TestTemplate:
     def test_creates_template(self):
         default_version = VersionedTextFile(data="foo")
         default_version.save()

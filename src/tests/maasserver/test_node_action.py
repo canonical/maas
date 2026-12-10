@@ -1194,7 +1194,7 @@ class TestSetZoneAction:
             == f"Set the zone to '{node.zone.name}' on '{node.hostname}'."
         )
 
-    def test_is_icionable_true_for_owned_device(self):
+    def test_is_actionable_true_for_owned_device(self):
         user = factory.make_User()
         request = factory.make_fake_request("/")
         request.user = user
@@ -1202,7 +1202,7 @@ class TestSetZoneAction:
         action = SetZone(device, user, request)
         assert action.is_actionable()
 
-    def test_is_icionable_false_not_owner(self):
+    def test_is_actionable_false_not_owner(self):
         device = factory.make_Device(owner=factory.make_User())
         action = SetZone(device, factory.make_User())
         assert not action.is_actionable()

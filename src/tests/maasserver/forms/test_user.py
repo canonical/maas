@@ -97,6 +97,7 @@ class TestNewUserCreationForm:
         assert not form.is_valid()
         assert {"email": ["This field is required."]} == form._errors
 
+    def test_does_not_save_to_db_if_commit_is_False(self):
         password = factory.make_name("password")
         params = {
             "email": "%s@example.com" % factory.make_string(),
