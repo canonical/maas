@@ -310,7 +310,6 @@ MULTIFILE_PRODUCT_NOBLE = MultiFileProduct(
 )
 
 
-@pytest.mark.asyncio
 class TestImageSyncService:
     @pytest.fixture(autouse=True)
     async def _setup(self):
