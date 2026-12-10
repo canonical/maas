@@ -149,6 +149,22 @@ class TestNodePreviousStatus(MAASServerTestCase):
         node.save()
         self.assertEqual(previous_status, node.previous_status)
 
+    def test_changing_status_twice_on_same_instance(self):
+        node = reload_object(factory.make_Node(status=NODE_STATUS.DEPLOYED))
+        node.update_status(NODE_STATUS.RELEASING)
+        node.save()
+        node.update_status(NODE_STATUS.READY)
+        node.save()
+        self.assertEqual(NODE_STATUS.RELEASING, node.previous_status)
+
+    def test_status_that_was_not_saved_is_not_the_previous_status(self):
+        node = reload_object(factory.make_Node(status=NODE_STATUS.DEPLOYED))
+        node.update_status(NODE_STATUS.RELEASING)
+        node.save(update_fields=["hostname"])
+        node.update_status(NODE_STATUS.READY)
+        node.save()
+        self.assertEqual(NODE_STATUS.DEPLOYED, node.previous_status)
+
 
 class TestNodeClearsOwnerNEWOrREADYStatus(MAASServerTestCase):
     """Test that `owner` is cleared when the status is set to
@@ -171,6 +187,15 @@ class TestNodeClearsOwnerNEWOrREADYStatus(MAASServerTestCase):
 
     def test_changing_to_ready_status_clears_owner(self):
         node = factory.make_Node(owner=factory.make_User())
+        node.update_status(NODE_STATUS.READY)
+        node.save()
+        self.assertIsNone(node.owner)
+
+    def test_changing_back_to_ready_on_same_instance_clears_owner(self):
+        node = reload_object(factory.make_Node(status=NODE_STATUS.READY))
+        node.update_status(NODE_STATUS.COMMISSIONING)
+        node.owner = factory.make_User()
+        node.save()
         node.update_status(NODE_STATUS.READY)
         node.save()
         self.assertIsNone(node.owner)

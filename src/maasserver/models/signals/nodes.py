@@ -105,6 +105,22 @@ for klass in NODE_CLASSES:
     signals.watch(post_init, post_init_store_previous_status, sender=klass)
 
 
+def post_save_store_previous_status(
+    sender, instance, update_fields=None, **kwargs
+):
+    """Keep the stored status in step with what was just saved.
+
+    An instance can be saved more than once. Without this the pre_save
+    handlers below keep comparing against the status it was loaded with.
+    """
+    if update_fields is None or "status" in update_fields:
+        instance.__previous_status = instance.status
+
+
+for klass in NODE_CLASSES:
+    signals.watch(post_save, post_save_store_previous_status, sender=klass)
+
+
 def pre_save_update_status(sender, instance, **kwargs):
     """Update node previous_status when node status changes."""
     if (
