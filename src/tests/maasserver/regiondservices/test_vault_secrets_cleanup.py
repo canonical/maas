@@ -4,6 +4,7 @@
 from unittest.mock import call
 
 from django.db import transaction
+import pytest
 from twisted.internet import reactor
 from twisted.internet.defer import inlineCallbacks
 
@@ -13,7 +14,6 @@ from maasserver.regiondservices.vault_secrets_cleanup import (
     VaultSecretsCleanupService,
 )
 from maasserver.secrets import SecretManager
-from maasserver.testing.testcase import MAASTransactionServerTestCase
 from maasserver.testing.vault import FakeVaultClient
 from maasserver.utils.threads import deferToDatabase
 from maasserver.vault import VaultError
@@ -22,10 +22,22 @@ from maastesting.crochet import wait_for
 wait_for_reactor = wait_for()
 
 
-class TestVaultSecretsCleanupService(MAASTransactionServerTestCase):
-    def setUp(self):
-        super().setUp()
+@pytest.mark.allow_transactions
+@pytest.mark.usefixtures(
+    "maasdb", "transactional_maasdb", "maas_region_test", "factory"
+)
+class TestVaultSecretsCleanupService:
+    @pytest.fixture(autouse=True)
+    def _setup_test_helpers(self, mocker):
+        self._mocker = mocker
         self.service = VaultSecretsCleanupService(reactor)
+
+    def patch(self, obj, attribute=None, value=None):
+        if attribute is None:
+            return self._mocker.patch(obj)
+        if value is None:
+            return self._mocker.patch.object(obj, attribute)
+        return self._mocker.patch.object(obj, attribute, value)
 
     def mock_vault_client(self):
         mock_client = FakeVaultClient()
@@ -64,14 +76,10 @@ class TestVaultSecretsCleanupService(MAASTransactionServerTestCase):
             return list(VaultSecret.objects.values_list("path", flat=True))
 
         vault_secrets = yield deferToDatabase(get_vault_secrets)
-        self.assertEqual(
-            vault_secrets,
-            ["global/rpc-shared"],
-        )
-        self.assertEqual(
-            vault_client.store,
-            {"global/rpc-shared": {"secret": "rpc-secret"}},
-        )
+        assert vault_secrets == ["global/rpc-shared"]
+        assert vault_client.store == {
+            "global/rpc-shared": {"secret": "rpc-secret"}
+        }
 
     @wait_for_reactor
     @inlineCallbacks
@@ -99,10 +107,7 @@ class TestVaultSecretsCleanupService(MAASTransactionServerTestCase):
             return list(VaultSecret.objects.values_list("path", flat=True))
 
         vault_secrets = yield deferToDatabase(get_vault_secrets)
-        self.assertEqual(
-            vault_secrets,
-            ["global/omapi-key"],
-        )
+        assert vault_secrets == ["global/omapi-key"]
 
     @wait_for_reactor
     @inlineCallbacks
@@ -125,7 +130,7 @@ class TestVaultSecretsCleanupService(MAASTransactionServerTestCase):
 
         yield deferToDatabase(self.service._run)
         yield deferToDatabase(self.service._run)
-        self.assertEqual(
-            mock_delete.mock_calls,
-            [call("global/omapi-key"), call("global/omapi-key")],
-        )
+        assert mock_delete.mock_calls == [
+            call("global/omapi-key"),
+            call("global/omapi-key"),
+        ]

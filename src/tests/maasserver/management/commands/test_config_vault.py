@@ -321,11 +321,11 @@ class TestMigrateSecrets:
         )
         online_regions_mock.return_value = []
         notify_mock = mocker.patch.object(config_vault, "notify")
-        sleep_mock = mocker.patch.object(config_vault.time, "sleep")
+        time_mock = mocker.patch.object(config_vault, "time")
         target._restart_regions()
         online_regions_mock.assert_called_once()
         notify_mock.assert_called_once()
-        sleep_mock.assert_called_once()
+        time_mock.sleep.assert_called_once()
 
     def test_restart_regions_will_notify_once(self, mocker):
         target = Command()
@@ -338,11 +338,11 @@ class TestMigrateSecrets:
             [],
         ]
         notify_mock = mocker.patch.object(config_vault, "notify")
-        sleep_mock = mocker.patch.object(config_vault.time, "sleep")
+        time_mock = mocker.patch.object(config_vault, "time")
         target._restart_regions()
         notify_mock.assert_called_once()
         assert (
-            sleep_mock.call_count == 3
+            time_mock.sleep.call_count == 3
         )  # One sleep at the start, two in the loop
 
     def test_restart_regions_will_raise_when_attempts_exhausted(self, mocker):
@@ -355,7 +355,7 @@ class TestMigrateSecrets:
         )
         online_regions_mock.return_value = {"test": True}
         notify_mock = mocker.patch.object(config_vault, "notify")
-        mocker.patch.object(config_vault.time, "sleep")
+        mocker.patch.object(config_vault, "time")
         with pytest.raises(CommandError, match="Unable to migrate"):
             target._restart_regions()
         assert notify_mock.call_count == 1

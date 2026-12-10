@@ -3,7 +3,6 @@
 
 """Tests for the DHCPv4 and DHCPv6 service driver."""
 
-from maastesting.testcase import MAASTestCase
 from provisioningserver.service_monitor import (
     DHCPv4Service,
     DHCPv6Service,
@@ -16,71 +15,68 @@ from provisioningserver.service_monitor import (
 )
 
 
-class TestDHCPv4Service(MAASTestCase):
+class TestDHCPv4Service:
     def test_name(self):
         service = DHCPv4Service()
-        self.assertEqual("dhcpd", service.name)
+        assert "dhcpd" == service.name
 
     def test_service_name(self):
         service = DHCPv4Service()
-        self.assertEqual("maas-dhcpd", service.service_name)
+        assert "maas-dhcpd" == service.service_name
 
 
-class TestDHCPv6Service(MAASTestCase):
+class TestDHCPv6Service:
     def test_name(self):
         service = DHCPv6Service()
-        self.assertEqual("dhcpd6", service.name)
+        assert "dhcpd6" == service.name
 
     def test_service_name(self):
         service = DHCPv6Service()
-        self.assertEqual("maas-dhcpd6", service.service_name)
+        assert "maas-dhcpd6" == service.service_name
 
 
-class TestNTPServiceOnRack(MAASTestCase):
+class TestNTPServiceOnRack:
     def test_name_and_service_name(self):
         ntp = NTPServiceOnRack()
-        self.assertEqual("chrony", ntp.service_name)
-        self.assertEqual("ntp_rack", ntp.name)
-        self.assertEqual(SERVICE_STATE.ANY, ntp.expected_state)
+        assert "chrony" == ntp.service_name
+        assert "ntp_rack" == ntp.name
+        assert SERVICE_STATE.ANY == ntp.expected_state
 
 
-class TestProxyServiceOnRack(MAASTestCase):
+class TestProxyServiceOnRack:
     def test_name_and_service_name(self):
         proxy = ProxyServiceOnRack()
-        self.assertEqual("maas-proxy", proxy.service_name)
-        self.assertEqual("proxy", proxy.snap_service_name)
-        self.assertEqual("proxy_rack", proxy.name)
-        self.assertEqual(SERVICE_STATE.ANY, proxy.expected_state)
+        assert "maas-proxy" == proxy.service_name
+        assert "proxy" == proxy.snap_service_name
+        assert "proxy_rack" == proxy.name
+        assert SERVICE_STATE.ANY == proxy.expected_state
 
 
-class TestSyslogServiceOnRack(MAASTestCase):
+class TestSyslogServiceOnRack:
     def test_name_and_service_name(self):
         syslog = SyslogServiceOnRack()
-        self.assertEqual("maas-syslog", syslog.service_name)
-        self.assertEqual("syslog", syslog.snap_service_name)
-        self.assertEqual("syslog_rack", syslog.name)
-        self.assertEqual(SERVICE_STATE.ANY, syslog.expected_state)
+        assert "maas-syslog" == syslog.service_name
+        assert "syslog" == syslog.snap_service_name
+        assert "syslog_rack" == syslog.name
+        assert SERVICE_STATE.ANY == syslog.expected_state
 
 
-class TestRackControllerServiceOnRack(MAASTestCase):
+class TestRackControllerServiceOnRack:
     def test_name_and_service_name(self):
-        syslog = RackControllerServiceOnRack()
-        self.assertEqual("maas-rack-controller", syslog.service_name)
-        self.assertEqual("rack-controller", syslog.snap_service_name)
-        self.assertEqual("rack-controller", syslog.name)
+        service = RackControllerServiceOnRack()
+        assert "maas-rack-controller" == service.service_name
+        assert "rack-controller" == service.snap_service_name
+        assert "rack-controller" == service.name
 
 
-class TestGlobalServiceMonitor(MAASTestCase):
+class TestGlobalServiceMonitor:
     def test_includes_all_services(self):
-        self.assertEqual(
-            {
-                "http",
-                "dhcpd",
-                "dhcpd6",
-                "ntp_rack",
-                "proxy_rack",
-                "syslog_rack",
-                "rack-controller",
-            },
-            service_monitor._services.keys(),
-        )
+        assert {
+            "http",
+            "dhcpd",
+            "dhcpd6",
+            "ntp_rack",
+            "proxy_rack",
+            "syslog_rack",
+            "rack-controller",
+        } == service_monitor._services.keys()

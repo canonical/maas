@@ -15,6 +15,7 @@ from maasserver.node_status import QUERY_TRANSITIONS
 from maasserver.utils.orm import post_commit, transactional
 from maasserver.utils.signals import SignalsManager
 from maasserver.utils.threads import deferToDatabase
+from maastemporalworker.workflow.power import UnroutablePowerWorkflowException
 from provisioningserver.enum import POWER_STATE
 from provisioningserver.logger import LegacyLogger
 from provisioningserver.rpc.exceptions import UnknownPowerType
@@ -73,7 +74,12 @@ def update_power_state_of_node(
     """
 
     def eb_error(failure):
-        failure.trap(Node.DoesNotExist, UnknownPowerType, PowerProblem)
+        failure.trap(
+            Node.DoesNotExist,
+            UnknownPowerType,
+            PowerProblem,
+            UnroutablePowerWorkflowException,
+        )
 
     def cb_query(node):
         d = maybeDeferred(node.power_query)

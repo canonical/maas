@@ -114,6 +114,13 @@ def _run_suite(package: str, legacy: bool, coverage_file: Path) -> None:
         cwd=REPO_ROOT,
         env={**_base_env(), **env},
     )
+    # run.parallel=true (pyproject.toml) suffixes this file too; fold
+    # it back onto the literal path the caller expects.
+    suffixed = list(coverage_file.parent.glob(f"{coverage_file.name}.*"))
+    if suffixed:
+        _combine(suffixed, into=coverage_file)
+        for f in suffixed:
+            f.unlink()
     if not coverage_file.exists() or coverage_file.stat().st_size == 0:
         sys.exit(2)
     if result.returncode != 0:
