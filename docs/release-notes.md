@@ -237,6 +237,25 @@ documentation, available at /MAAS/docs in the region controller.
 
 ## Version 3.7 release notes
 
+### MAAS 3.7.6 has been released
+
+We are happy to announce that MAAS 3.7.6 has been released, with the following bug fixes:
+
+- [2173727](https://launchpad.net/maas/+bug/2173727): Authentication as a trusted rack controller without holding the shared secret possible
+- [2160526](https://launchpad.net/maas/+bug/2160526): MAAS UI randomly scrambles subnet assignments to named interfaces during LXD VM composition
+- [2167925](https://launchpad.net/maas/+bug/2167925): Issue deploying multiple machines at once on s390x - HMC: per API (user) sessions depleted
+- [2168025](https://launchpad.net/maas/+bug/2168025): Redfish power fails with iDRAC9 servers after PR #477
+- [2172720](https://launchpad.net/maas/+bug/2172720): Releasing a Deploying machine with release scripts leaves its deploy workflow running; the next deploy never powers the machine on
+- [2174005](https://launchpad.net/maas/+bug/2174005): Double URL-encoding of username in macaroon_client breaks RBAC  query
+- [2174706](https://launchpad.net/maas/+bug/2174706): empty dhcpd.conf 
+- [2173566](https://launchpad.net/maas/+bug/2173566): AMT power driver fails authentication when password contains an @ character
+- [2160352](https://launchpad.net/maas/+bug/2160352): MAAS displays Power status "Off" after a successful machine deployment
+- [2141588](https://launchpad.net/maas/+bug/2141588): Please support BOOTIF as interface parameter in ip= kernel command line
+- [2175403](https://launchpad.net/maas/+bug/2175403): Neighbour discovery records broadcast MAC from gratuitous ARP (regression since 3.4)
+- [2087851](https://launchpad.net/maas/+bug/2087851): CIS hardening rule failing because maas & postges users have shell login
+- [2175765](https://launchpad.net/maas/+bug/2175765): API 401 returns the API token secret (piston3 PLAINTEXT signature).
+- [2151775](https://launchpad.net/maas/+bug/2151775): MAAS spamming by apparmor denied caused by running ps in snap
+
 ### MAAS 3.7.5 has been released
 
 We are happy to announce that MAAS 3.7.5 has been released, with the following bug fixes:
