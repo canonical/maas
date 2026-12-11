@@ -172,8 +172,9 @@ class TestRemovePowerDrivers:
         assert "power configuration has been cleared" in notice.render()
         assert "compatible external service" in notice.render()
         assert (
-            "https://discourse.maas.io/t/"
-            "creating-a-web-service-for-the-maas-webhook-power-driver/3756"
+            '<a class="p-link--external" '
+            'href="https://canonical.com/maas/deprecations/MD9">'
+            "Deprecation of Power Driver</a>."
         ) in notice.render()
         notice.dismiss(user)
         assert notice not in Notification.objects.find_for_user(user)
