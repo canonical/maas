@@ -21,13 +21,10 @@ from django.db.models import Q
 from temporalio.common import WorkflowIDReusePolicy
 
 from maascommon.fields import normalise_macaddress
-from maascommon.workflows.configure import CONFIGURE_AGENT_WORKFLOW_NAME
-from maasserver.enum import (
-    NODE_DEVICE_BUS,
-    NODE_METADATA,
-    NODE_STATUS,
-    NODE_TYPE,
+from maascommon.workflows.configure import (
+    CONFIGURE_RACK_CONTROLLER_WORKFLOW_NAME,
 )
+from maasserver.enum import NODE_DEVICE_BUS, NODE_STATUS, NODE_TYPE
 from maasserver.models import (
     Event,
     Interface,
@@ -57,7 +54,6 @@ from metadataserver.enum import HARDWARE_SYNC_ACTIONS, HARDWARE_TYPE
 from provisioningserver.events import EVENT_TYPES
 from provisioningserver.refresh.node_info_scripts import (
     COMMISSIONING_OUTPUT_NAME,
-    GET_FRUID_DATA_OUTPUT_NAME,
     KERNEL_CMDLINE_OUTPUT_NAME,
     LIST_MODALIASES_OUTPUT_NAME,
     NODE_INFO_SCRIPTS,
@@ -1054,6 +1050,7 @@ def _update_node_physical_block_devices(
             block_device.size = size
             block_device.block_size = block_size
             block_device.firmware_version = firmware_version
+            block_device.numa_node = numa_nodes[numa_index]
             block_device.tags = tags
             block_device.save()
             _hardware_sync_block_device_notify(
@@ -1225,7 +1222,7 @@ def process_lxd_results(node, output, exit_status):
     )
 
     # If there is a change in the Rack controller configuration, we should
-    # trigger configure-agent workflow execution, so MAAS Agent can consume
+    # trigger configure-rack-controller workflow execution, so rack controller can consume
     # workflows from certain task queues.
     configuration_required = False
     if node.node_type in (
@@ -1253,8 +1250,8 @@ def process_lxd_results(node, output, exit_status):
         )
         if new_vlans != old_vlans:
             start_workflow(
-                workflow_name=CONFIGURE_AGENT_WORKFLOW_NAME,
-                workflow_id=f"configure-agent:{node.system_id}",
+                workflow_name=CONFIGURE_RACK_CONTROLLER_WORKFLOW_NAME,
+                workflow_id=f"configure-rack-controller:{node.system_id}",
                 task_queue="region",
                 id_reuse_policy=WorkflowIDReusePolicy.TERMINATE_IF_RUNNING,
                 param={
@@ -1311,29 +1308,6 @@ def add_switch_vendor_model_tags(node, vendor, model):
             "%s: Added model tag '%s' for detected switch hardware."
             % (node.hostname, model)
         )
-
-
-def update_node_fruid_metadata(node, output: bytes, exit_status):
-    try:
-        data = json.loads(output.decode("utf-8"))
-    except json.decoder.JSONDecodeError:
-        return
-
-    # Attempt to map metadata provided by Facebook Wedge 100 FRUID API
-    # to SNMP OID-like metadata describing physical nodes (see
-    # http://www.ietf.org/rfc/rfc2737.txt).
-    key_name_map = {
-        "Product Name": NODE_METADATA.PHYSICAL_MODEL_NAME,
-        "Product Serial Number": NODE_METADATA.PHYSICAL_SERIAL_NUM,
-        "Product Version": NODE_METADATA.PHYSICAL_HARDWARE_REV,
-        "System Manufacturer": NODE_METADATA.PHYSICAL_MFG_NAME,
-    }
-    info = data.get("Information", {})
-    for fruid_key, node_key in key_name_map.items():
-        if fruid_key in info:
-            NodeMetadata.objects.update_or_create(
-                node=node, key=node_key, defaults={"value": info[fruid_key]}
-            )
 
 
 def detect_switch_vendor_model(dmi_data):
@@ -1641,9 +1615,6 @@ def _link_dpu(node):
 
 
 # Register the post processing hooks.
-NODE_INFO_SCRIPTS[GET_FRUID_DATA_OUTPUT_NAME]["hook"] = (
-    update_node_fruid_metadata
-)
 NODE_INFO_SCRIPTS[LIST_MODALIASES_OUTPUT_NAME]["hook"] = (
     create_metadata_by_modalias
 )

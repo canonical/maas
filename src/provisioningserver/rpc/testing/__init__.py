@@ -19,6 +19,8 @@ from twisted.python.failure import Failure
 from twisted.test import iosim
 
 from apiclient.utils import ascii_url
+from maastesting import get_testing_timeout
+from maastesting.crochet import wait_for
 from maastesting.factory import factory
 from maastesting.fixtures import TempDirectory
 from maastesting.twisted import always_succeed_with
@@ -71,6 +73,27 @@ def call_responder(protocol, command, arguments):
     d.addErrback(eb_massage_error)
 
     return d
+
+
+TIMEOUT = get_testing_timeout()
+
+
+def register_rpc_fixture_cleanup(request, fixture, shutdown):
+    """Arrange for `fixture` to be torn down at the end of a pytest test.
+
+    `shutdown` is a one-item list holding the callable that closes the
+    live connection set up by the fixture; tests that build the
+    connection asynchronously replace `shutdown[0]` once it is ready.
+    """
+
+    @inlineCallbacks
+    def cleanup():
+        try:
+            yield shutdown[0]()
+        finally:
+            yield fixture.cleanUp()
+
+    request.addfinalizer(lambda: wait_for(timeout=TIMEOUT)(cleanup)())
 
 
 class MockClusterToRegionRPCFixtureBase(fixtures.Fixture, metaclass=ABCMeta):
@@ -307,11 +330,10 @@ class MockLiveClusterToRegionRPCFixture(MockClusterToRegionRPCFixtureBase):
     they're connected by reactor-managed IO, rather than by an `IOPump`. This
     means that the reactor must be running in order to use this fixture.
 
-    Use this in *cluster* tests where the reactor is running, for example when
-    using `MAASTwistedRunTest` or its siblings. There's a slightly greater
-    overhead than when using `MockClusterToRegionRPCFixture`, but it's not
-    huge. You must be careful to follow the usage instructions otherwise
-    you'll be plagued by dirty reactor errors.
+    Use this in *cluster* tests with the session-managed Crochet reactor.
+    There's a slightly greater overhead than when using
+    `MockClusterToRegionRPCFixture`, but it's not huge. Follow the usage
+    instructions carefully to avoid dirty reactor errors.
 
     Example usage (assuming `inlineCallbacks`)::
 
@@ -402,10 +424,8 @@ class MockLiveClusterToRegionRPCFixture(MockClusterToRegionRPCFixtureBase):
                 yield client.onConnectionLost
 
         # Fixtures don't wait for deferred work in clean-up tasks (or anywhere
-        # else), so we can't use `self.addCleanup(shutdown)` here. We need to
-        # get the user to add `shutdown` to the clean-up tasks for the *test*,
-        # on the assumption they're using a test framework that accommodates
-        # deferred work (like testtools with `MAASTwistedRunTest`).
+        # else), so callers must await the returned shutdown callable from the
+        # test's cleanup finalizer.
         return shutdown
 
 

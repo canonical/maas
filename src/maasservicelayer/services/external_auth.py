@@ -205,9 +205,7 @@ class ExternalOAuthService(
         data = await client.callback(code=code, nonce=nonce)
         user, newly_created = await self.users_service.get_or_create(
             query=QuerySpec(
-                UserClauseFactory.with_username_or_email_like(
-                    data.user_info.email
-                )
+                UserClauseFactory.with_username_or_email(data.user_info.email)
             ),
             builder=UserBuilder(
                 username=data.user_info.email,

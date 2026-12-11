@@ -2,14 +2,12 @@
 #
 # Helpers to run tests in CI.
 #
-# This runs nose- and/or pytest-based tests, and fails if any of the
-# processes fails. Pass "legacy", "pytest" or "all" (default) to pick the
-# suite. If PARENT is set and the git diff with the parent is only about docs
-# changes, then we skip the tests.
+# This runs the pytest test suite, and fails if any of the
+# processes fails. If PARENT is set and the git diff with the parent is
+# only about docs changes, then we skip the tests.
 
 set -o pipefail
 
-SUITE="${1:-all}"
 RUN_TESTS=true
 
 if [ -n "$PARENT" ]; then
@@ -28,6 +26,11 @@ fi
 if [ "$RUN_TESTS" = true ]; then
     echo "Running tests..."
 
+    # Workers are requested explicitly, not via -n auto: xdist's auto
+    # uses psutil.cpu_count(logical=False), i.e. physical cores, which
+    # under-parallelizes on the CI runners (2 physical cores reported).
+    # The suite is IO-bound (DB fixtures, subprocesses, sockets), so a
+    # modest overcommit of workers past the physical core count is a win.
     MAX_PROCESSES=${MAAS_MAX_TEST_PROCESSES:-4}
 
     MAAS_RAND_SEED="$(od -vAn -N8 -tx8 < /dev/urandom | tr -d ' ')"
@@ -38,25 +41,40 @@ if [ "$RUN_TESTS" = true ]; then
     echo "PYTHONHASHSEED=${PYTHONHASHSEED}"
     echo "MAX_PROCESSES=${MAX_PROCESSES}"
 
-    res1=0
-    res2=0
-    if [ "$SUITE" != "pytest" ]; then
-        bin/test.parallel --emit-subunit --subprocesses="${MAX_PROCESSES}" | \
-            bin/subunit-1to2 | \
-            bin/subunit2junitxml --no-passthrough -f -o junit.xml | \
-            bin/subunit2pyunit --no-passthrough
-        res1=$?
+    # Uses the external `coverage run` wrapper, not pytest-cov's
+    # --cov= plugin: the plugin starts tracing from inside a pytest
+    # hook, after maastesting/pytest/django.py's django.setup() has
+    # already run its one-time, now-untraceable model imports.
+    #
+    # COVERAGE_PROCESS_START instruments xdist worker subprocesses too
+    # (the wrapper alone only covers the controller). run.parallel=true
+    # in pyproject.toml gives each process its own data file instead of
+    # racing to overwrite one; `coverage combine` below merges them.
+    RUNNER=(bin/pytest)
+    if [ -n "${PY_COV_DIR:-}" ]; then
+        mkdir -p "${PY_COV_DIR}"
+        RUNNER=(.ve/bin/python -m coverage run --rcfile=pyproject.toml bin/pytest)
+        export COVERAGE_FILE="${PY_COV_DIR}/coverage-main.py.cover"
+        export COVERAGE_PROCESS_START="${PWD}/pyproject.toml"
     fi
-    if [ "$SUITE" != "legacy" ]; then
-        bin/pytest -n auto --maxprocesses="${MAX_PROCESSES}" --dist=load --junit-xml=junit-pytest.xml
-        res2=$?
+
+    # Migrated rack and region tests run under the ordinary pytest setup.
+    "${RUNNER[@]}" -n "${MAX_PROCESSES}" --dist=load \
+        --junit-xml=junit-pytest.xml
+    STATUS=$?
+
+    if [ -n "${PY_COV_DIR:-}" ]; then
+        shopt -s nullglob
+        SUFFIXED=("${COVERAGE_FILE}".*)
+        shopt -u nullglob
+        if [ "${#SUFFIXED[@]}" -gt 0 ]; then
+            .ve/bin/python -m coverage combine --rcfile=pyproject.toml \
+                --keep "${SUFFIXED[@]}"
+            rm -f "${SUFFIXED[@]}"
+        fi
     fi
-    if [ "$res1" -ne 0 ]; then
-        exit "$res1"
-    elif [ "$res2" -ne 0 ]; then
-        exit "$res2"
-    fi
-    exit 0
+
+    exit $STATUS
 else
     echo "Skipping tests because only docs/ changed."
     exit 0

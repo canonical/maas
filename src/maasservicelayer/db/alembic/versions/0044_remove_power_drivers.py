@@ -104,9 +104,9 @@ def upgrade() -> None:
                     "been removed and its power configuration has been "
                     "cleared. Configure the Webhook power driver with a "
                     "compatible external service to restore power control. "
-                    '<a class="p-link--external" href="https://discourse.maas.io/t/'
-                    "creating-a-web-service-for-the-maas-webhook-power-driver/3756"
-                    '">Creating a service for the Webhook power driver</a>.'
+                    '<a class="p-link--external" '
+                    'href="https://canonical.com/maas/deprecations/MD9">'
+                    "Deprecation of Power Driver</a>."
                 ),
             )
         )

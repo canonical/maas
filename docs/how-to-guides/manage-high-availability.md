@@ -4,6 +4,8 @@ Region and rack controllers are the backbone of MAAS. By deploying multiple cont
 
 This page explains how to enable and manage HA for both rack and region controllers, as well as supporting services like PostgreSQL, DHCP, and the MAAS API.
 
+To deploy HA MAAS automatically with Juju and Terraform instead of configuring each controller by hand, see [Charmed MAAS Terraform Deployment](/reference/configuration-guides/charmed-maas-terraform-deployment.md).
+
 ## Enable HA for rack controllers
 
 Adding a second rack controller automatically enables HA.
@@ -184,3 +186,4 @@ Use port 80 instead of 5240 for API/UI access.
 ## Next steps
 
 - [About controllers](/explanation/controllers.md)
+- [Charmed MAAS Terraform Deployment](/reference/configuration-guides/charmed-maas-terraform-deployment.md)

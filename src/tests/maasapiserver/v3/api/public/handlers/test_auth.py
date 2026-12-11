@@ -68,6 +68,8 @@ from maasservicelayer.models.users import UserProfile
 from maasservicelayer.services.auth import AuthTokens
 from maasservicelayer.utils.date import utcnow
 
+TEST_JWT_KEY = "test-jwt-key-0123456789"
+
 TEST_PROVIDER_1 = OAuthProvider(
     id=1,
     created=utcnow(),
@@ -134,7 +136,7 @@ class TestAuthApi:
         mocked_api_client: AsyncClient,
     ) -> None:
         services_mock.auth.login.return_value = AuthTokens(
-            access_token=JWT.create("key", "username", 0),
+            access_token=JWT.create(TEST_JWT_KEY, "username", 0),
             refresh_token="abc123",
         )
         response = await mocked_api_client.post(
@@ -196,7 +198,7 @@ class TestAuthApi:
             MAASResourceEntitlement.CAN_VIEW_IDENTITIES,
         )
         services_mock.auth.access_token.return_value = JWT.create(
-            "key", "username", 0
+            TEST_JWT_KEY, "username", 0
         )
 
         response = await client.get(
@@ -220,7 +222,7 @@ class TestAuthApi:
         mocked_api_client_session_id: AsyncClient,
     ) -> None:
         services_mock.auth.access_token.return_value = JWT.create(
-            "key", "username", 0
+            TEST_JWT_KEY, "username", 0
         )
         response = await mocked_api_client_session_id.get(
             f"{self.BASE_PATH}/access_token",

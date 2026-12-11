@@ -230,7 +230,7 @@ Follow the isort configuration in `pyproject.toml`:
 
 - Write tests using `pytest` for new code
 - Follow existing test patterns in the subdirectory
-- Use appropriate fixtures (`db_connection`, `services_mock`, etc.)
+- See [TESTING.md](TESTING.md) for the pytest plugins, fixtures (`db_connection`, `services_mock`, `factory`, etc.), and `pytest.mark` markers available
 - Mock external dependencies appropriately
 - **Avoid trivial assertions**: Don't test obvious behavior or framework functionality
 - **Keep tests minimal**: Write only necessary tests that verify meaningful behavior
@@ -244,13 +244,13 @@ Follow the isort configuration in `pyproject.toml`:
 
 ## Go Guidelines
 
-MAAS Go code (primarily in `maasagent` and `host-info`) follows the standards documented in [`go-style-guide.md`](go-style-guide.md).
+MAAS Go code (primarily in `maasrackcontroller` and `host-info`) follows the standards documented in [`go-style-guide.md`](go-style-guide.md).
 
 Key points:
 - Follow standard Go formatting (`gofmt` / `go fmt`)
-- Check `go.mod` for Go version (currently Go 1.24.4 for `maasagent`, Go 1.18 for `host-info`)
+- Check `go.mod` for Go version (currently Go 1.26 for `maasrackcontroller`, Go 1.18 for `host-info`)
 - Use table-driven tests where appropriate
-- Follow the microcluster patterns in `maasagent`
+- Follow the existing service patterns in `maasrackcontroller`
 
 ## Subdirectory-Specific Rules
 
@@ -265,7 +265,7 @@ Key points:
     - Follow Django model conventions for existing models
     - Maintain backward compatibility with existing APIs
     - Add new functionality to service layer when possible
-- **Testing**: Use Django test fixtures and `testtools`. Run tests with `bin/test.region`
+- **Testing**: Run tests with `bin/pytest` (or `make test`). See [TESTING.md](TESTING.md) for fixtures and pytest plugins.
 - **Notes**: This is legacy code; prefer adding new features to the v3 API when feasible
 
 ### `src/maasapiserver`
@@ -280,7 +280,7 @@ Key points:
     - Define Pydantic models for requests/responses
     - Use `check_permissions` for authorization
     - Mock services in tests, not repositories
-- **Testing**: Use `APICommonTests`, `mocked_api_client*` fixtures
+- **Testing**: Use `ApiCommonTests` and `mocked_api_client*` fixtures; see [TESTING.md](TESTING.md#v3-service-layer--api-maasservicelayer-maasapiserver)
 - **Documentation**: Ensure OpenAPI spec stays accurate
 
 ### `src/maasservicelayer`
@@ -297,10 +297,7 @@ Key points:
     - Use `QuerySpec` for query filtering
     - Extend `BaseRepository` or `ReadOnlyRepository`
     - Extend `BaseService` or `ReadOnlyService`
-- **Testing**:
-    - Test repositories with real database (`db_connection` fixture)
-    - Test services with mocked repositories
-    - Use `RepositoryCommonTests` and `ServiceCommonTests` base classes
+- **Testing**: Test repositories against a real database, test services with mocked repositories, and use the `RepositoryCommonTests`/`ServiceCommonTests` base classes; see [TESTING.md](TESTING.md#v3-service-layer--api-maasservicelayer-maasapiserver)
 - **Database**: Keep table definitions in `db/tables.py` synchronized
 - **Migrations**: Use Alembic for schema migrations
 - **Notes**: Read `src/maasservicelayer/README.md` for detailed architecture
@@ -318,7 +315,7 @@ Key points:
 
 ### `src/provisioningserver`
 
-**Purpose**: Rack controller provisioning services
+**Purpose**: Legacy rack controller daemon (rackd) provisioning services
 
 - **Technology**: Python, Twisted
 - **Key Patterns**:
@@ -376,22 +373,21 @@ Key points:
     - Reusable test fixtures
     - Database setup helpers
     - Pytest plugins
-- **Notes**: Add reusable test utilities here
+- **Notes**: Add reusable test utilities here. See [TESTING.md](TESTING.md) for the pytest plugins already provided and how they fit together.
 
-### `src/maasagent`
+### `src/maasrackcontroller`
 
-**Purpose**: Go-based MAAS agent using microcluster
+**Purpose**: Go-based MAAS rack controller (`maas-rack-controller`, formerly the MAAS agent)
 
-- **Technology**: Go 1.24.4, microcluster, Temporal
+- **Technology**: Go 1.26, Temporal
 - **Key Patterns**:
-    - Microcluster-based architecture
-    - DHCP and DNS services
+    - DHCP, DNS resolver, HTTP proxy and power services
     - Temporal workflow integration
     - Prometheus metrics
     - OpenTelemetry tracing
 - **Testing**: Use Go testing with testify
 - **Dependencies**: Check `go.mod` before adding dependencies
-- **Notes**: Modern Go service; follow Go best practices
+- **Notes**: Modern Go service; follow Go best practices. It progressively replaces the legacy Python rack controller daemon (rackd, `src/provisioningserver`). A "rack controller node" (Django `RackController`, `NodeTypeEnum.RACK_CONTROLLER`) is the controller's node record, not this service.
 
 ### `src/host-info`
 
@@ -422,7 +418,7 @@ Key points:
 - **Key Patterns**:
     - Integration tests
     - End-to-end scenarios
-- **Notes**: Tests that span multiple components
+- **Notes**: Tests that span multiple components. See [TESTING.md](TESTING.md) for the test suite architecture, fixtures, and `pytest.mark` markers.
 
 ## Excluded Directories
 
@@ -443,14 +439,15 @@ make lint
 make test
 
 # Go tests (in respective directories)
-cd src/maasagent && make test
+cd src/maasrackcontroller && make test
 cd src/host-info && go test ./...
 ```
 
 ## Additional Resources
 
 - Python configuration: `pyproject.toml`
-- Go configuration: `src/maasagent/go.mod`, `src/host-info/go.mod`
+- Go configuration: `src/maasrackcontroller/go.mod`, `src/host-info/go.mod`
+- Test suite architecture, fixtures, pytest plugins, and markers: [TESTING.md](TESTING.md)
 - Service layer architecture: `src/maasservicelayer/README.md`
 - Database migrations: `src/maasservicelayer/db/alembic/`
 

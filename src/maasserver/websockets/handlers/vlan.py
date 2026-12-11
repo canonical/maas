@@ -5,6 +5,7 @@
 
 import netaddr
 
+from maasserver.authorization import can_edit_global_entities
 from maasserver.enum import IPRANGE_TYPE
 from maasserver.forms.iprange import IPRangeForm
 from maasserver.forms.vlan import VLANForm
@@ -91,16 +92,20 @@ class VLANHandler(TimestampedModelHandler):
         else:
             return super().get_form_class(action)
 
-    def delete(self, parameters):
-        """Delete this VLAN."""
-        vlan = self.get_object(parameters)
-        if not self.user.has_perm(NodePermission.admin, vlan):
+    def create(self, params):
+        if not can_edit_global_entities(self.user):
             raise HandlerPermissionError()
-        vlan.delete()
+        return super().create(params)
 
-    def update(self, parameters):
-        """Delete this VLAN."""
-        return super().update(parameters)
+    def update(self, params):
+        if not can_edit_global_entities(self.user):
+            raise HandlerPermissionError()
+        return super().update(params)
+
+    def delete(self, params):
+        if not can_edit_global_entities(self.user):
+            raise HandlerPermissionError()
+        return super().delete(params)
 
     def _configure_iprange_and_gateway(self, parameters):
         if "subnet" in parameters and parameters["subnet"] is not None:
