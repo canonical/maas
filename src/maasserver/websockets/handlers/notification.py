@@ -13,7 +13,7 @@ from maasserver.websockets.handlers.timestampedmodel import (
 class NotificationHandler(TimestampedModelHandler):
     class Meta:
         object_class = Notification
-        allowed_methods = {"list", "get", "dismiss", "create"}
+        allowed_methods = {"list", "get", "dismiss"}
         exclude = list_exclude = {"context"}
         listen_channels = {"notification", "notificationdismissal"}
 
