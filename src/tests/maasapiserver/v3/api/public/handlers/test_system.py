@@ -1,17 +1,44 @@
 #  Copyright 2026 Canonical Ltd.  This software is licensed under the
 #  GNU Affero General Public License version 3 (see the file LICENSE).
+from datetime import datetime
 from unittest.mock import Mock, patch
 
 from httpx import AsyncClient
 import pytest
 
 from maasapiserver.v3.constants import V3_API_PREFIX
+from maasservicelayer.models.configurations import (
+    MAASUrlConfig,
+    VaultEnabledConfig,
+)
+from maasservicelayer.models.secrets import TLSSecret
+from provisioningserver.testing.certificates import get_sample_cert
 from tests.maasapiserver.v3.api.public.handlers.base import (
     ApiCommonTests,
     Endpoint,
 )
 
 
+@pytest.fixture
+def system_status_mocks():
+    with (
+        patch(
+            "maasapiserver.v3.api.public.handlers.system.get_fips_status",
+            return_value=Mock(enabled=True),
+        ),
+        patch(
+            "maasapiserver.v3.api.public.handlers.system.get_running_version",
+            return_value=Mock(short_version="3.7.2"),
+        ),
+        patch(
+            "maasapiserver.v3.api.public.handlers.system.is_hardening_enabled",
+            return_value=True,
+        ),
+    ):
+        yield
+
+
+@pytest.mark.usefixtures("system_status_mocks")
 class TestSystemApi(ApiCommonTests):
     BASE_PATH = f"{V3_API_PREFIX}/system/info"
 
@@ -26,27 +53,60 @@ class TestSystemApi(ApiCommonTests):
 
     async def test_get_system_info_user(
         self,
+        services_mock: Mock,
         mocked_api_client_user: AsyncClient,
     ) -> None:
-        with patch(
-            "maasapiserver.v3.api.public.handlers.system.get_fips_status"
-        ) as mock_fips:
-            with patch(
-                "maasapiserver.v3.api.public.handlers.system.get_running_version"
-            ) as mock_version:
-                with patch(
-                    "maasapiserver.v3.api.public.handlers.system.is_hardening_enabled"
-                ) as mock_hardening:
-                    mock_hardening.return_value = True
-                    mock_version.return_value = Mock(short_version="3.7.2")
-                    mock_fips.return_value = Mock(enabled=True)
-                    response = await mocked_api_client_user.get(self.BASE_PATH)
+        services_mock.configurations.get_many.return_value = {
+            MAASUrlConfig.name: "http://maas.example.com:5240/MAAS",
+            VaultEnabledConfig.name: True,
+        }
+        services_mock.secrets.get_composite_secret.return_value = None
+
+        response = await mocked_api_client_user.get(self.BASE_PATH)
 
         assert response.status_code == 200
-        body = response.json()
-        assert body["fips_active"] is True
-        assert body["version"] == "3.7.2"
-        assert body["hardening_active"] is True
+        assert response.json() == {
+            "fips_active": True,
+            "hardening_active": True,
+            "version": "3.7.2",
+            "maas_url": "http://maas.example.com:5240/MAAS",
+            "vault_enabled": True,
+            "tls_certificate": None,
+        }
+        services_mock.configurations.get_many.assert_called_once_with(
+            {MAASUrlConfig.name, VaultEnabledConfig.name}
+        )
+        services_mock.secrets.get_composite_secret.assert_called_once_with(
+            TLSSecret(), default=None
+        )
+
+    async def test_get_system_info_with_tls_certificate(
+        self,
+        services_mock: Mock,
+        mocked_api_client_user: AsyncClient,
+    ) -> None:
+        cert = get_sample_cert(name="maas.example.com", key_bits=2048)
+        services_mock.configurations.get_many.return_value = {
+            MAASUrlConfig.name: MAASUrlConfig.default,
+            VaultEnabledConfig.name: False,
+        }
+        services_mock.secrets.get_composite_secret.return_value = {
+            "key": cert.private_key_pem(),
+            "cert": cert.certificate_pem(),
+        }
+
+        response = await mocked_api_client_user.get(self.BASE_PATH)
+
+        assert response.status_code == 200
+        tls_certificate = response.json()["tls_certificate"]
+        assert tls_certificate["cn"] == "maas.example.com"
+        assert tls_certificate["certificate"] == cert.certificate_pem()
+        assert tls_certificate["fingerprint"] == cert.cert_hash()
+        assert (
+            datetime.fromisoformat(tls_certificate["expiration"])
+            == cert.expiration()
+        )
+        assert cert.private_key_pem() not in response.text
 
     async def test_get_system_info_not_authenticated(
         self, mocked_api_client: AsyncClient
