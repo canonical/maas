@@ -23,9 +23,9 @@ from maasserver.models.filesystemgroup import (
     Bcache,
     BcacheManager,
     FilesystemGroup,
+    get_raid_superblock_overhead,
     LVM_PE_SIZE,
     RAID,
-    RAID_SUPERBLOCK_OVERHEAD,
     RAIDManager,
     VMFS,
     VolumeGroup,
@@ -43,6 +43,26 @@ from maasserver.utils.converters import (
     round_size_to_nearest_block,
 )
 from maasserver.utils.orm import reload_object
+
+MiB = 1024**2
+GiB = 1024**3
+
+
+@pytest.mark.parametrize(
+    "member_size, overhead",
+    [
+        (512 * MiB, 2 * MiB),
+        (1 * GiB, 2 * MiB),
+        (3 * GiB, 3 * MiB),
+        (100 * GiB, 65 * MiB),
+        (200 * GiB, 129 * MiB),
+        (10 * 1000**4, 129 * MiB),
+    ],
+)
+def test_get_raid_superblock_overhead_matches_mdadm_data_offset(
+    member_size, overhead
+):
+    assert get_raid_superblock_overhead(member_size) == overhead
 
 
 @pytest.mark.parametrize(
@@ -829,7 +849,8 @@ class TestFilesystemGroup:
         )
         assert (
             fsgroup.get_size()
-            == (small_size + large_size) - RAID_SUPERBLOCK_OVERHEAD * 2
+            == (small_size + large_size)
+            - get_raid_superblock_overhead(large_size) * 2
         )
 
     def test_get_size_returns_smallest_disk_size_for_raid_1(self):
@@ -855,7 +876,10 @@ class TestFilesystemGroup:
         fsgroup = factory.make_FilesystemGroup(
             group_type=FILESYSTEM_GROUP_TYPE.RAID_1, filesystems=filesystems
         )
-        assert small_size - RAID_SUPERBLOCK_OVERHEAD == fsgroup.get_size()
+        assert (
+            small_size - get_raid_superblock_overhead(large_size)
+            == fsgroup.get_size()
+        )
 
     def test_get_size_returns_correct_disk_size_for_raid_5(self):
         node = factory.make_Node()
@@ -895,8 +919,8 @@ class TestFilesystemGroup:
             group_type=FILESYSTEM_GROUP_TYPE.RAID_5, filesystems=filesystems
         )
         assert (
-            small_size * number_of_raid_devices
-        ) - RAID_SUPERBLOCK_OVERHEAD == fsgroup.get_size()
+            small_size - get_raid_superblock_overhead(other_size)
+        ) * number_of_raid_devices == fsgroup.get_size()
 
     def test_get_size_returns_correct_disk_size_for_raid_6(self):
         node = factory.make_Node()
@@ -935,9 +959,9 @@ class TestFilesystemGroup:
         fsgroup = factory.make_FilesystemGroup(
             group_type=FILESYSTEM_GROUP_TYPE.RAID_6, filesystems=filesystems
         )
-        assert (
-            small_size * (number_of_raid_devices - 1)
-        ) - RAID_SUPERBLOCK_OVERHEAD == fsgroup.get_size()
+        assert (small_size - get_raid_superblock_overhead(other_size)) * (
+            number_of_raid_devices - 1
+        ) == fsgroup.get_size()
 
     @pytest.mark.skip(
         "XXX: GavinPanella 2015-12-04 bug=1522965: Fails spuriously."
@@ -979,9 +1003,9 @@ class TestFilesystemGroup:
         fsgroup = factory.make_FilesystemGroup(
             group_type=FILESYSTEM_GROUP_TYPE.RAID_10, filesystems=filesystems
         )
-        assert (
-            small_size * (number_of_raid_devices + 1) // 2
-        ) - RAID_SUPERBLOCK_OVERHEAD == fsgroup.get_size()
+        assert (small_size - get_raid_superblock_overhead(other_size)) * (
+            number_of_raid_devices + 1
+        ) // 2 == fsgroup.get_size()
 
     def test_get_size_returns_0_if_bcache_without_backing(self):
         fsgroup = FilesystemGroup(group_type=FILESYSTEM_GROUP_TYPE.BCACHE)
@@ -1880,8 +1904,10 @@ class TestRAID:
         )
         assert "md0" == raid.name
         assert (
-            6 * partitions[1].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+            6
+            * (partitions[1].size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
         assert FILESYSTEM_GROUP_TYPE.RAID_6 == raid.group_type
         assert uuid == raid.uuid
         assert 10 == raid.filesystems.count()
@@ -2011,7 +2037,10 @@ class TestRAID:
             spare_partitions=[spare_partition],
         )
         assert "md0" == raid.name
-        assert partitions[1].size - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            partitions[1].size - get_raid_superblock_overhead(device_size)
+            == raid.get_size()
+        )
         assert FILESYSTEM_GROUP_TYPE.RAID_1 == raid.group_type
         assert uuid == raid.uuid
         assert 10 == raid.filesystems.count()
@@ -2072,8 +2101,10 @@ class TestRAID:
         )
         assert "md0" == raid.name
         assert (
-            7 * partitions[1].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+            7
+            * (partitions[1].size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
         assert FILESYSTEM_GROUP_TYPE.RAID_5 == raid.group_type
         assert uuid == raid.uuid
         assert 10 == raid.filesystems.count()
@@ -2201,7 +2232,10 @@ class TestRAID:
         device = factory.make_PhysicalBlockDevice(node=node, size=device_size)
         raid.add_device(device, FILESYSTEM_TYPE.RAID)
         assert 11 == raid.filesystems.count()
-        assert (10 * device_size) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            10 * (device_size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
     def test_add_spare_device_to_array(self):
         node = factory.make_Node()
@@ -2220,7 +2254,10 @@ class TestRAID:
         device = factory.make_PhysicalBlockDevice(node=node, size=device_size)
         raid.add_device(device, FILESYSTEM_TYPE.RAID_SPARE)
         assert 11 == raid.filesystems.count()
-        assert (9 * device_size) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            9 * (device_size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
     def test_add_partition_to_array(self):
         node = factory.make_Node()
@@ -2244,8 +2281,9 @@ class TestRAID:
         raid.add_partition(partition, FILESYSTEM_TYPE.RAID)
         assert 11 == raid.filesystems.count()
         assert (
-            10 * partition.size
-        ) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+            10 * (partition.size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
     def test_add_spare_partition_to_array(self):
         node = factory.make_Node()
@@ -2269,8 +2307,9 @@ class TestRAID:
         raid.add_partition(partition, FILESYSTEM_TYPE.RAID_SPARE)
         assert 11 == raid.filesystems.count()
         assert (
-            9 * partition.size
-        ) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+            9 * (partition.size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
     def test_add_device_from_another_node_to_array_fails(self):
         node = factory.make_Node()
@@ -2299,7 +2338,10 @@ class TestRAID:
         ):
             raid.add_device(device, FILESYSTEM_TYPE.RAID)
         assert 10 == raid.filesystems.count()  # Still 10 devices
-        assert (9 * device_size) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            9 * (device_size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
     def test_add_partition_from_another_node_to_array_fails(self):
         node = factory.make_Node()
@@ -2330,7 +2372,10 @@ class TestRAID:
         ):
             raid.add_partition(partition, FILESYSTEM_TYPE.RAID)
         assert 10 == raid.filesystems.count()  # Nothing added
-        assert (9 * device_size) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            9 * (device_size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
     def test_add_already_used_device_to_array_fails(self):
         node = factory.make_Node()
@@ -2359,7 +2404,10 @@ class TestRAID:
         ):
             raid.add_device(device, FILESYSTEM_TYPE.RAID)
         assert 10 == raid.filesystems.count()  # Nothing added.
-        assert (9 * device_size) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            9 * (device_size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
     def test_remove_device_from_array_invalidates_array_fails(self):
         """Checks it's not possible to remove a device from an RAID in such way
@@ -2389,7 +2437,10 @@ class TestRAID:
         ):
             raid.remove_device(block_devices[0])
         assert 4 == raid.filesystems.count()
-        assert (2 * device_size) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            2 * (device_size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
         # Ensure the filesystems are the exact same before and after.
         assert sorted(fsids_before, key=str) == sorted(
             [fs.id for fs in raid.filesystems.all()], key=str
@@ -2429,8 +2480,13 @@ class TestRAID:
             raid.remove_partition(partitions[0])
         assert 4 == raid.filesystems.count()
         assert (
-            2 * partitions[0].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+            2
+            * (
+                partitions[0].size
+                - get_raid_superblock_overhead(partitions[0].size)
+            )
+            == raid.get_size()
+        )
         # Ensure the filesystems are the exact same before and after.
         assert sorted(fsids_before, key=str) == sorted(
             [fs.id for fs in raid.filesystems.all()], key=str
@@ -2453,7 +2509,10 @@ class TestRAID:
         )
         raid.remove_device(block_devices[0])
         assert 9 == raid.filesystems.count()
-        assert (6 * device_size) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            6 * (device_size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
     def test_remove_partition_from_array(self):
         node = factory.make_Node()
@@ -2477,8 +2536,13 @@ class TestRAID:
         raid.remove_partition(partitions[0])
         assert 9 == raid.filesystems.count()
         assert (
-            6 * partitions[0].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+            6
+            * (
+                partitions[0].size
+                - get_raid_superblock_overhead(partitions[0].size)
+            )
+            == raid.get_size()
+        )
 
     def test_remove_invalid_partition_from_array_fails(self):
         node = factory.make_Node(bios_boot_method="uefi")
@@ -2512,8 +2576,13 @@ class TestRAID:
             )
         assert 10 == raid.filesystems.count()
         assert (
-            9 * partitions[0].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+            9
+            * (
+                partitions[0].size
+                - get_raid_superblock_overhead(partitions[0].size)
+            )
+            == raid.get_size()
+        )
 
     def test_remove_device_from_array_fails(self):
         node = factory.make_Node()
@@ -2537,7 +2606,10 @@ class TestRAID:
                 factory.make_PhysicalBlockDevice(node=node, size=device_size)
             )
         assert 10 == raid.filesystems.count()
-        assert (9 * device_size) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+        assert (
+            9 * (device_size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
 
 
 @pytest.mark.usefixtures("maasdb", "mock_openfga")
@@ -2613,8 +2685,9 @@ class TestBcache:
 
         # Verify the filesystems were properly created on the target devices
         assert (
-            10 * backing_size
-        ) - RAID_SUPERBLOCK_OVERHEAD == bcache.get_size()
+            10 * (backing_size - get_raid_superblock_overhead(backing_size))
+            == bcache.get_size()
+        )
         assert (
             FILESYSTEM_TYPE.BCACHE_CACHE
             == cache_device.get_effective_filesystem().fstype

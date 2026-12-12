@@ -37,8 +37,24 @@ from maasserver.utils.orm import get_one
 # Size of LVM physical extent. 4MiB
 LVM_PE_SIZE = 4 * 1024 * 1024
 
-# Size of the RAID overhead. 128k is maximum used.
-RAID_SUPERBLOCK_OVERHEAD = 128 * 1024
+
+def get_raid_superblock_overhead(member_size):
+    """Return the space mdadm reserves at the start of each RAID member.
+
+    Matches the data offset mdadm picks for 1.2 metadata in
+    `validate_geometry1()`: reshape headroom of about 0.1% of the member,
+    as a power of two capped at 128 MiB, plus the superblock and bitmap
+    space, rounded up to a whole MiB.
+
+    Members under 1 GiB get 2 MiB: on striped levels mdadm stops shrinking
+    the headroom at twice the chunk size, which is 1 MiB of headroom with
+    the default 512 KiB chunk.
+    """
+    member_gib = int(member_size) // (1024**3)
+    if member_gib == 0:
+        return 2 * 1024**2
+    headroom_mib = min(128, 1 << (member_gib.bit_length() - 1))
+    return (headroom_mib + 1) * 1024**2
 
 
 class BaseFilesystemGroupManager(Manager):
@@ -547,12 +563,18 @@ class FilesystemGroup(CleanSave, TimestampedModel):
         if min_size <= 0:
             # Possible when no filesytems are attached to this group.
             return 0
-        elif self.group_type == FILESYSTEM_GROUP_TYPE.RAID_0:
+        # mdadm picks one data offset for the whole array, from whichever
+        # member it validates first. Sizing it from the largest member
+        # keeps the reported size from exceeding what mdadm provides.
+        overhead = get_raid_superblock_overhead(
+            max(fs.get_size() for fs in self.filesystems.all())
+        )
+        if self.group_type == FILESYSTEM_GROUP_TYPE.RAID_0:
             return self.get_total_size() - (
-                RAID_SUPERBLOCK_OVERHEAD * self.filesystems.count()
+                overhead * self.filesystems.count()
             )
         elif self.group_type == FILESYSTEM_GROUP_TYPE.RAID_1:
-            return min_size - RAID_SUPERBLOCK_OVERHEAD
+            return min_size - overhead
         else:
             num_raid = len(
                 [
@@ -561,12 +583,13 @@ class FilesystemGroup(CleanSave, TimestampedModel):
                     if fstype == FILESYSTEM_TYPE.RAID
                 ]
             )
+            member_data_size = min_size - overhead
             if self.group_type == FILESYSTEM_GROUP_TYPE.RAID_5:
-                return (min_size * (num_raid - 1)) - RAID_SUPERBLOCK_OVERHEAD
+                return member_data_size * (num_raid - 1)
             elif self.group_type == FILESYSTEM_GROUP_TYPE.RAID_6:
-                return (min_size * (num_raid - 2)) - RAID_SUPERBLOCK_OVERHEAD
+                return member_data_size * (num_raid - 2)
             elif self.group_type == FILESYSTEM_GROUP_TYPE.RAID_10:
-                return (min_size * num_raid / 2) - RAID_SUPERBLOCK_OVERHEAD
+                return member_data_size * num_raid / 2
         raise ValidationError("Unknown raid type: %s" % self.group_type)
 
     def get_bcache_backing_filesystem(self):
