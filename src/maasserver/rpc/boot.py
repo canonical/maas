@@ -327,7 +327,9 @@ def get_boot_config_for_machine(
                     ).first()
 
                 if install_image is not None:
-                    boot_osystem, boot_series = install_image.split_base_image()
+                    boot_osystem, boot_series = (
+                        install_image.split_base_image()
+                    )
                 # LP:2013529, machine HWE kernel might not exist for
                 # given base image
                 use_machine_hwe_kernel = False
