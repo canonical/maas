@@ -30,6 +30,44 @@ We support two releases of MAAS plus one Beta release (when available).  The two
 
 ## Version 3.8 release notes
 
+### MAAS 3.8.1 has been released
+
+We are happy to announce that MAAS 3.8.1 has been released, with the following bug fixes:
+
+- [2174824](https://launchpad.net/maas/+bug/2174824): rackd prometheus endpoint only binds on ipv6
+- [2173727](https://launchpad.net/maas/+bug/2173727): Authentication as a trusted rack controller without holding the shared secret possible
+- [2160526](https://launchpad.net/maas/+bug/2160526): MAAS UI randomly scrambles subnet assignments to named interfaces during LXD VM composition
+- [2167925](https://launchpad.net/maas/+bug/2167925): Issue deploying multiple machines at once on s390x - HMC: per API (user) sessions depleted
+- [2168025](https://launchpad.net/maas/+bug/2168025): Redfish power fails with iDRAC9 servers after PR #477
+- [2170207](https://launchpad.net/maas/+bug/2170207): dbupgrade fails during 3.6 -> 3.7 snap refresh when the PostgreSQL password contains "@" or "%" (alembic DSN built without escaping) and leaves the database half-migrated
+- [2173852](https://launchpad.net/maas/+bug/2173852): OpenFGA service ignores database_port from regiond.conf
+- [2172720](https://launchpad.net/maas/+bug/2172720): Releasing a Deploying machine with release scripts leaves its deploy workflow running; the next deploy never powers the machine on
+- [2174005](https://launchpad.net/maas/+bug/2174005): Double URL-encoding of username in macaroon_client breaks RBAC  query
+- [2173851](https://launchpad.net/maas/+bug/2173851): Region HTTP service fails with an ECDSA TLS certificate: _check_key_match only handles RSA
+- [2174054](https://launchpad.net/maas/+bug/2174054): Users without can_edit_machines entitlement can deploy machines 
+- [2174706](https://launchpad.net/maas/+bug/2174706): empty dhcpd.conf 
+- [1880966](https://launchpad.net/maas/+bug/1880966): machines read (API) call is unreasonably slow
+- [2178537](https://launchpad.net/maas/+bug/2178537): Unable to delete OIDC account due to FK constraint
+- [2178550](https://launchpad.net/maas/+bug/2178550): can_edit_global_entities allows adding SSH keys to any user, including admins
+- [2178301](https://launchpad.net/maas/+bug/2178301): Rack controller registration matches the wrong node when two racks share a MAC (BMC virtual USB NIC)
+- [2178303](https://launchpad.net/maas/+bug/2178303): OIDC login matches existing users by email substring, causing failure when logging in
+- [2175265](https://launchpad.net/maas/+bug/2175265): [3.8, ReBAC] UI (websocket) vlan.create denied for group with can_edit_global_entities, REST API works
+- [2143941](https://launchpad.net/maas/+bug/2143941): LXD 6.7-1f11451 power settings broken due to pylxd API schema
+- [2173566](https://launchpad.net/maas/+bug/2173566): AMT power driver fails authentication when password contains an @ character
+- [2160352](https://launchpad.net/maas/+bug/2160352): MAAS displays Power status "Off" after a successful machine deployment
+- [2169683](https://launchpad.net/maas/+bug/2169683): Logging out from the UI fails when OIDC auth is enabled
+- [2174501](https://launchpad.net/maas/+bug/2174501): Maas 3.8 cannot deploy custom images
+- [2141588](https://launchpad.net/maas/+bug/2141588): Please support BOOTIF as interface parameter in ip= kernel command line
+- [2175403](https://launchpad.net/maas/+bug/2175403): Neighbour discovery records broadcast MAC from gratuitous ARP (regression since 3.4)
+- [2175552](https://launchpad.net/maas/+bug/2175552): Default ports_archive row omits riscv64 after RISC-V support was added
+- [2087851](https://launchpad.net/maas/+bug/2087851): CIS hardening rule failing because maas & postges users have shell login
+- [2175765](https://launchpad.net/maas/+bug/2175765): API 401 returns the API token secret (piston3 PLAINTEXT signature).
+- [2176195](https://launchpad.net/maas/+bug/2176195): Recommissioning does not update BlockDevice.numa_node when a disk moves to a different NUMA node
+- [2133209](https://launchpad.net/maas/+bug/2133209): maas does not validate GPG key when passing for the package-repository
+- [2191479](https://launchpad.net/maas/+bug/2191479): Header of Event log table is transparent
+- [1997007](https://launchpad.net/maas/+bug/1997007): Obscure error message when region without racks fails to retreive LXD projects list
+- [2151775](https://launchpad.net/maas/+bug/2151775): MAAS spamming by apparmor denied caused by running ps in snap
+
 ### MAAS 3.8.0 has been released
 
 We are happy to announce that MAAS 3.8.0 has been released, with the following
