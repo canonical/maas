@@ -262,11 +262,11 @@ class TestBootResourceManager:
         custom.save()
         osystem = "custom"
         arch, _ = custom.split_arch()
-        self.assertEqual(
-            custom,
+        assert (
             BootResource.objects.get_resource_for(
                 osystem, arch, subarch, series
-            ),
+            )
+            == custom
         )
 
 
