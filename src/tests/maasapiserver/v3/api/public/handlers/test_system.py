@@ -108,6 +108,23 @@ class TestSystemApi(ApiCommonTests):
         )
         assert cert.private_key_pem() not in response.text
 
+    async def test_get_system_info_null_configs_use_defaults(
+        self,
+        services_mock: Mock,
+        mocked_api_client_user: AsyncClient,
+    ) -> None:
+        services_mock.configurations.get_many.return_value = {
+            MAASUrlConfig.name: None,
+            VaultEnabledConfig.name: None,
+        }
+        services_mock.secrets.get_composite_secret.return_value = None
+
+        response = await mocked_api_client_user.get(self.BASE_PATH)
+
+        assert response.status_code == 200
+        assert response.json()["maas_url"] == MAASUrlConfig.default
+        assert response.json()["vault_enabled"] is VaultEnabledConfig.default
+
     async def test_get_system_info_not_authenticated(
         self, mocked_api_client: AsyncClient
     ) -> None:

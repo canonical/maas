@@ -89,12 +89,17 @@ class SystemHandler(Handler):
         configs = await services.configurations.get_many(
             {MAASUrlConfig.name, VaultEnabledConfig.name}
         )
+        # Both configs are nullable, so a stored null would override the
+        # default and break the non-nullable response fields.
+        maas_url = configs[MAASUrlConfig.name] or MAASUrlConfig.default
+        assert maas_url is not None
+        vault_enabled = bool(configs[VaultEnabledConfig.name])
 
         return SystemInfoResponse(
             fips_active=fips_status.enabled,
             hardening_active=hardening_enabled,
             version=version.short_version,
-            maas_url=configs[MAASUrlConfig.name],
-            vault_enabled=configs[VaultEnabledConfig.name],
+            maas_url=maas_url,
+            vault_enabled=vault_enabled,
             tls_certificate=await get_tls_certificate(services),
         )
