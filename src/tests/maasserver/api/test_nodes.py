@@ -7,6 +7,7 @@ from datetime import timedelta
 import http.client
 import json
 import logging
+from operator import itemgetter
 import random
 
 from django.conf import settings
@@ -838,6 +839,17 @@ class TestPowersMixin:
         assert expected == parsed
 
 
+def normalize_rendered_node(rendered):
+    # Tags and interface links are rendered in database order, which
+    # isn't stable.
+    rendered["tag_names"].sort()
+    for interface in rendered.get("interface_set", []):
+        interface["links"].sort(key=itemgetter("id"))
+    boot_interface = rendered.get("boot_interface")
+    if boot_interface:
+        boot_interface["links"].sort(key=itemgetter("id"))
+
+
 class RenderedNodesMixin:
     """Creates nodes populating every field rendered by the node listings."""
 
@@ -1174,9 +1186,8 @@ class RenderedNodesMixin:
             )
             if partial:
                 details = {key: details[key] for key in listed}
-            # Tags are rendered in database order, which isn't stable.
-            for rendered in (details, listed):
-                rendered["tag_names"].sort()
+            normalize_rendered_node(details)
+            normalize_rendered_node(listed)
             assert details == listed
 
 

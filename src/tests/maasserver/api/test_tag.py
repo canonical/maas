@@ -27,7 +27,10 @@ from maasserver.testing.testclient import MAASSensibleOAuthClient
 from maasserver.utils.orm import reload_object
 from maastesting.querycounter import count_queries
 from provisioningserver.events import EVENT_TYPES
-from tests.maasserver.api.test_nodes import RenderedNodesMixin
+from tests.maasserver.api.test_nodes import (
+    normalize_rendered_node,
+    RenderedNodesMixin,
+)
 from tests.maasserver.auth.test_auth import PytestOpenFGAMockMixin
 
 
@@ -46,9 +49,8 @@ def check_tagged_listing_like_details(client, tag, op):
         details = get_json(
             client, reverse("node_handler", args=[listed["system_id"]])
         )
-        # Tags are rendered in database order, which isn't stable.
-        details["tag_names"].sort()
-        listed["tag_names"].sort()
+        normalize_rendered_node(details)
+        normalize_rendered_node(listed)
         assert details == listed
 
 
