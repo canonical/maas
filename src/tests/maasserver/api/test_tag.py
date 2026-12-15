@@ -49,6 +49,9 @@ def check_tagged_listing_like_details(client, tag, op):
         # Tags are rendered in database order, which isn't stable.
         details["tag_names"].sort()
         listed["tag_names"].sort()
+        for node in (details, listed):
+            for interface in node.get("interface_set", []):
+                interface["links"].sort(key=lambda link: link["id"])
         assert details == listed
 
 
