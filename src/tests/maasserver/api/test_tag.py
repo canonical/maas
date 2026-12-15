@@ -46,10 +46,40 @@ def check_tagged_listing_like_details(client, tag, op):
         details = get_json(
             client, reverse("node_handler", args=[listed["system_id"]])
         )
-        # Tags are rendered in database order, which isn't stable.
-        details["tag_names"].sort()
-        listed["tag_names"].sort()
+        # Tags and links are rendered in database order, which isn't stable.
+        for node in (details, listed):
+            node["tag_names"].sort()
+            for interface in node["interface_set"]:
+                interface["links"].sort(key=lambda link: link["id"])
         assert details == listed
+
+
+def test_check_tagged_listing_like_details_ignores_link_order(mocker):
+    tag = mocker.Mock()
+    tag.name = "tag"
+    mocker.patch(f"{__name__}.reverse")
+    get_json_mock = mocker.patch(f"{__name__}.get_json")
+    listed = {
+        "system_id": "node",
+        "tag_names": [],
+        "interface_set": [
+            {"links": [{"id": 1, "mode": "static"}, {"id": 2, "mode": "dhcp"}]}
+        ],
+    }
+    details = {
+        "system_id": "node",
+        "tag_names": [],
+        "interface_set": [
+            {"links": [{"id": 2, "mode": "dhcp"}, {"id": 1, "mode": "static"}]}
+        ],
+    }
+    get_json_mock.side_effect = [[listed], details]
+    check_tagged_listing_like_details(None, tag, "rack_controllers")
+
+    details["interface_set"][0]["links"][0]["mode"] = "dhcp"
+    get_json_mock.side_effect = [[listed], details]
+    with pytest.raises(AssertionError):
+        check_tagged_listing_like_details(None, tag, "rack_controllers")
 
 
 def extract_system_ids(parsed_result):
