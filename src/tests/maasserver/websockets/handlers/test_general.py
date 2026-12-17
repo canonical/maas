@@ -2,8 +2,15 @@ from unittest.mock import sentinel
 
 from distro_info import UbuntuDistroInfo
 import petname
+from pydantic import TypeAdapter
 import pytest
 
+from maasapiserver.v3.api.public.models.responses.bond_options import (
+    BondOptions,
+)
+from maasapiserver.v3.api.public.models.responses.known_boot_architectures import (
+    KnownBootArchitecture,
+)
 from maasserver.enum import (
     BOND_LACP_RATE_CHOICES,
     BOND_MODE_CHOICES,
@@ -263,11 +270,13 @@ class TestGeneralHandler:
 
     def test_bond_options(self):
         handler = GeneralHandler(factory.make_User(), {}, None)
+        options = handler.bond_options({})
         assert {
             "modes": BOND_MODE_CHOICES,
             "lacp_rates": BOND_LACP_RATE_CHOICES,
             "xmit_hash_policies": BOND_XMIT_HASH_POLICY_CHOICES,
-        } == handler.bond_options({})
+        } == options
+        BondOptions.model_validate(options)
 
     def test_version(self, mocker):
         handler = GeneralHandler(factory.make_User(), {}, None)
@@ -338,6 +347,7 @@ class TestGeneralHandler:
 
     def test_known_boot_architectures(self):
         handler = GeneralHandler(factory.make_User(), {}, None)
+        architectures = handler.known_boot_architectures({})
         assert [
             {
                 "name": boot_method.name,
@@ -352,7 +362,10 @@ class TestGeneralHandler:
             }
             for _, boot_method in BootMethodRegistry
             if boot_method.arch_octet or boot_method.user_class
-        ] == handler.known_boot_architectures({})
+        ] == architectures
+        TypeAdapter(list[KnownBootArchitecture]).validate_python(
+            architectures, strict=True
+        )
 
     def test_generate_certificate_no_name(self, mocker):
         Config.objects.set_config("maas_name", "mymaas")

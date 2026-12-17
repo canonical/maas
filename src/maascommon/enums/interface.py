@@ -1,7 +1,30 @@
 #  Copyright 2024 Canonical Ltd.  This software is licensed under the
 #  GNU Affero General Public License version 3 (see the file LICENSE).
 
-from enum import Enum
+from enum import Enum, StrEnum
+
+
+class BondMode(StrEnum):
+    BALANCE_RR = "balance-rr"
+    ACTIVE_BACKUP = "active-backup"
+    BALANCE_XOR = "balance-xor"
+    BROADCAST = "broadcast"
+    LINK_AGGREGATION = "802.3ad"
+    BALANCE_TLB = "balance-tlb"
+    BALANCE_ALB = "balance-alb"
+
+
+class BondLacpRate(StrEnum):
+    SLOW = "slow"
+    FAST = "fast"
+
+
+class BondXmitHashPolicy(StrEnum):
+    LAYER2 = "layer2"
+    LAYER2_3 = "layer2+3"
+    LAYER3_4 = "layer3+4"
+    ENCAP2_3 = "encap2+3"
+    ENCAP3_4 = "encap3+4"
 
 
 class InterfaceType(str, Enum):

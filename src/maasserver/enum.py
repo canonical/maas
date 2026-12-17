@@ -50,7 +50,13 @@ from maascommon.enums.boot_resources import (
     BootResourceFileType,
     BootResourceType,
 )
-from maascommon.enums.interface import InterfaceLinkType, InterfaceType
+from maascommon.enums.interface import (
+    BondLacpRate,
+    BondMode,
+    BondXmitHashPolicy,
+    InterfaceLinkType,
+    InterfaceType,
+)
 from maascommon.enums.ipaddress import IpAddressType
 from maascommon.enums.ipranges import IPRangeType
 from maascommon.enums.node import (
@@ -767,13 +773,13 @@ INTERFACE_LINK_TYPE_CHOICES = (
 
 
 class BOND_MODE:
-    BALANCE_RR = "balance-rr"
-    ACTIVE_BACKUP = "active-backup"
-    BALANCE_XOR = "balance-xor"
-    BROADCAST = "broadcast"
-    LINK_AGGREGATION = "802.3ad"
-    BALANCE_TLB = "balance-tlb"
-    BALANCE_ALB = "balance-alb"
+    BALANCE_RR = BondMode.BALANCE_RR.value
+    ACTIVE_BACKUP = BondMode.ACTIVE_BACKUP.value
+    BALANCE_XOR = BondMode.BALANCE_XOR.value
+    BROADCAST = BondMode.BROADCAST.value
+    LINK_AGGREGATION = BondMode.LINK_AGGREGATION.value
+    BALANCE_TLB = BondMode.BALANCE_TLB.value
+    BALANCE_ALB = BondMode.BALANCE_ALB.value
 
 
 BOND_MODE_CHOICES = (
@@ -788,8 +794,8 @@ BOND_MODE_CHOICES = (
 
 
 class BOND_LACP_RATE:
-    SLOW = "slow"
-    FAST = "fast"
+    SLOW = BondLacpRate.SLOW.value
+    FAST = BondLacpRate.FAST.value
 
 
 BOND_LACP_RATE_CHOICES = (
@@ -799,11 +805,11 @@ BOND_LACP_RATE_CHOICES = (
 
 
 class BOND_XMIT_HASH_POLICY:
-    LAYER2 = "layer2"
-    LAYER2_3 = "layer2+3"
-    LAYER3_4 = "layer3+4"
-    ENCAP2_3 = "encap2+3"
-    ENCAP3_4 = "encap3+4"
+    LAYER2 = BondXmitHashPolicy.LAYER2.value
+    LAYER2_3 = BondXmitHashPolicy.LAYER2_3.value
+    LAYER3_4 = BondXmitHashPolicy.LAYER3_4.value
+    ENCAP2_3 = BondXmitHashPolicy.ENCAP2_3.value
+    ENCAP3_4 = BondXmitHashPolicy.ENCAP3_4.value
 
 
 BOND_XMIT_HASH_POLICY_CHOICES = (
