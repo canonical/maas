@@ -10,7 +10,7 @@ import pytest
 
 from maasserver.enum import FILESYSTEM_GROUP_TYPE
 from maasserver.models.blockdevice import MIN_BLOCK_DEVICE_SIZE
-from maasserver.models.filesystemgroup import RAID_SUPERBLOCK_OVERHEAD
+from maasserver.models.filesystemgroup import get_raid_superblock_overhead
 from maasserver.models.nodeconfig import NODE_CONFIG_TYPE
 from maasserver.models.virtualblockdevice import VirtualBlockDevice
 from maasserver.testing.factory import factory
@@ -81,7 +81,7 @@ class TestVirtualBlockDeviceManager:
         # filesystem (in this case, they are all the same) times the number of
         # filesystems in it.
         array_size = (
-            new_size - RAID_SUPERBLOCK_OVERHEAD
+            new_size - get_raid_superblock_overhead(new_size)
         ) * filesystem_group.filesystems.count()
         assert (
             array_size == reload_object(filesystem_group.virtual_device).size

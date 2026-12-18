@@ -11,7 +11,10 @@ import pytest
 
 from maasserver.enum import FILESYSTEM_GROUP_TYPE, FILESYSTEM_TYPE
 from maasserver.forms import CreateRaidForm, UpdateRaidForm
-from maasserver.models.filesystemgroup import RAID, RAID_SUPERBLOCK_OVERHEAD
+from maasserver.models.filesystemgroup import (
+    get_raid_superblock_overhead,
+    RAID,
+)
 from maasserver.testing.factory import factory
 
 
@@ -120,8 +123,13 @@ class TestCreateRaidForm:
         assert form.is_valid(), form.errors
         raid = form.save()
         assert "md1" == raid.name
-        assert (8 * partition_objs[0].size) - RAID_SUPERBLOCK_OVERHEAD == (
-            raid.get_size()
+        assert (
+            8
+            * (
+                partition_objs[0].size
+                - get_raid_superblock_overhead(device_size)
+            )
+            == raid.get_size()
         )
         assert FILESYSTEM_GROUP_TYPE.RAID_6 == raid.group_type
         assert Counter(block_devices) == Counter(
@@ -165,8 +173,10 @@ class TestCreateRaidForm:
         raid = form.save()
         assert "md1" == raid.name
         assert (
-            8 * partitions[0].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == raid.get_size()
+            8
+            * (partitions[0].size - get_raid_superblock_overhead(device_size))
+            == raid.get_size()
+        )
         assert FILESYSTEM_GROUP_TYPE.RAID_6 == raid.group_type
         assert Counter(block_devices_ids) == Counter(
             [
