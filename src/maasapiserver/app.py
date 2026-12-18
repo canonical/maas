@@ -14,6 +14,12 @@ from uvicorn.config import HTTPProtocolType
 
 from maasapiserver.common.api.base import API
 from maasapiserver.common.constants import API_PREFIX
+from maasapiserver.v3.api.public.models.responses.bond_options import (
+    BondOptions,
+)
+from maasapiserver.v3.api.public.models.responses.known_boot_architectures import (
+    KnownBootArchitecture,
+)
 
 
 class MiddlewareHandler:
@@ -62,6 +68,19 @@ def custom_openapi(app: FastAPI):
         summary="Beta version of the MAAS API v3",
         routes=app.routes,
     )
+    schemas = openapi_schema.setdefault("components", {}).setdefault(
+        "schemas", {}
+    )
+    for model in (BondOptions, KnownBootArchitecture):
+        schema = model.model_json_schema(
+            ref_template="#/components/schemas/{model}"
+        )
+        definitions = schema.pop("$defs", {})
+        definitions[model.__name__] = schema
+        for name, definition in definitions.items():
+            if name in schemas and schemas[name] != definition:
+                raise ValueError(f"Conflicting OpenAPI schema: {name}")
+            schemas[name] = definition
     app.openapi_schema = openapi_schema
     return app.openapi_schema
 

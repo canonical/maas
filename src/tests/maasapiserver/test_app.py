@@ -10,11 +10,31 @@ import uvicorn
 
 from maasapiserver.app import (
     App,
+    custom_openapi,
     EventListener,
     ExceptionHandler,
     MiddlewareHandler,
     ServerConfig,
 )
+
+
+def test_custom_openapi_includes_general_schemas():
+    app = FastAPI()
+
+    schemas = custom_openapi(app)["components"]["schemas"]
+
+    assert (
+        schemas["BondOptions"]["properties"]["modes"]["items"]["items"]["$ref"]
+        == "#/components/schemas/BondMode"
+    )
+    assert schemas["KnownBootArchitecture"]["properties"]["arch_octet"][
+        "anyOf"
+    ][0] == {"type": "string", "nullable": True}
+    assert set(schemas["BondLacpRate"]["enum"]) == {"fast", "slow"}
+    assert schemas["KnownBootArchitecture"]["properties"]["protocol"][
+        "enum"
+    ] == ["http", "tftp"]
+    assert custom_openapi(app) is app.openapi_schema
 
 
 class TestMiddlewareHandler:

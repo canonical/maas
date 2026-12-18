@@ -3,7 +3,12 @@
 
 import pytest
 
-from maascommon.enums.interface import InterfaceLinkType
+from maascommon.enums.interface import (
+    BondLacpRate,
+    BondMode,
+    BondXmitHashPolicy,
+    InterfaceLinkType,
+)
 from maascommon.enums.ipaddress import IpAddressType
 from maascommon.enums.node import (
     NodeDeviceBus,
@@ -13,6 +18,9 @@ from maascommon.enums.node import (
 )
 from maascommon.enums.subnet import RdnsMode
 from maasserver.enum import (
+    BOND_LACP_RATE,
+    BOND_MODE,
+    BOND_XMIT_HASH_POLICY,
     INTERFACE_LINK_TYPE,
     INTERFACE_TYPE,
     IPADDRESS_TYPE,
@@ -30,6 +38,9 @@ class TestEnumsSync:
         "legacy_class, enum_class",
         [
             # When you migrate an enum, you MUST add it here!
+            (BOND_LACP_RATE, BondLacpRate),
+            (BOND_MODE, BondMode),
+            (BOND_XMIT_HASH_POLICY, BondXmitHashPolicy),
             (INTERFACE_LINK_TYPE, InterfaceLinkType),
             (INTERFACE_TYPE, InterfaceType),
             (IPADDRESS_TYPE, IpAddressType),
