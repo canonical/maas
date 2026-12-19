@@ -1,10 +1,10 @@
 name: LLM Code Review
 
-# pull_request_target + issue_comment both run from the base branch (master),
+# pull_request + issue_comment both run from the base branch (master),
 # so the workflow always has access to repository secrets, even for fork PRs.
 # We only ever READ the PR's files — we never execute code from the checkout.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened]
   issue_comment:
     types: [created]
@@ -33,7 +33,7 @@ jobs:
   review:
     runs-on: ubuntu-latest
     if: >
-      github.event_name == 'pull_request_target' ||
+      github.event_name == 'pull_request' ||
       (github.event.issue.pull_request != null &&
        startsWith(github.event.comment.body, '/review') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
