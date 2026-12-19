@@ -76,6 +76,7 @@ from twisted.python.failure import Failure
 from twisted.python.threadable import isInIOThread
 
 from maascommon.constants import NODE_TIMEOUT
+from maascommon.fields import normalise_macaddress
 from maascommon.osystem import BOOT_IMAGE_PURPOSE
 from maascommon.utils.time import systemd_interval_to_seconds
 from maascommon.workflows.deploy import DEPLOY_MANY_WORKFLOW_NAME
@@ -4924,6 +4925,23 @@ class Node(CleanSave, TimestampedModel):
                 allocated_ips.add(ip)
         return allocated_ips
 
+    def _ip_used_by_own_interfaces(self, used_by_mac: str | None) -> bool:
+        """Whether the MAC that answered the IP check is one of the node's own.
+
+        A DPU's power follows its host, so a released DPU keeps running
+        with the address it is about to receive. An answer from any of
+        the DPU's own interfaces means the DPU itself still holds the
+        address, not another host.
+        """
+        if not used_by_mac:
+            return False
+        used_by_mac = normalise_macaddress(used_by_mac)
+        return any(
+            interface.mac_address
+            and normalise_macaddress(interface.mac_address) == used_by_mac
+            for interface in self.current_config.interface_set.all()
+        )
+
     @inlineCallbacks
     def _claim_auto_ips(self):
         """Perform claim AUTO IP addresses from the post_commit `defer`."""
@@ -5034,7 +5052,12 @@ class Node(CleanSave, TimestampedModel):
                     # temporary or to mark the IP address as discovered.
                     for ip_result in check_result["ip_addresses"]:
                         ip_obj = ip_to_obj[ip_result["ip_address"]]
-                        if ip_result["used"]:
+                        if ip_result["used"] and not (
+                            self.is_dpu
+                            and self._ip_used_by_own_interfaces(
+                                ip_result.get("mac_address")
+                            )
+                        ):
                             attempted_ips.add(ip_obj.ip)
                             # lp:2024242: Do not add the neighbour: the network
                             # discovery service will detect the traffic and
