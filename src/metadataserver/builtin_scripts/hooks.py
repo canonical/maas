@@ -450,7 +450,7 @@ def _add_or_update_node_device(
         ):
             node_device.hardware_type = hardware_type
             node_device.numa_node = numa_node
-            node_device.physical_block_device = storage_device
+            node_device.physical_blockdevice = storage_device
             node_device.physical_interface = network_device
             node_device.vendor_name = device.get("vendor")
             node_device.product_name = device.get("product")

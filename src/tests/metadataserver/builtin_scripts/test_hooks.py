@@ -2666,6 +2666,39 @@ class TestProcessLXDResults:
             assert HARDWARE_TYPE.STORAGE == node_device.hardware_type
             assert node_device.physical_blockdevice is not None
 
+    def test_updates_node_device_physical_blockdevice_on_recommission(self):
+        # A PCI device first commissioned without a disk behind it, e.g. an
+        # NVMe controller with no namespaces yet, must be linked to the disk
+        # once one appears and the machine is recommissioned.
+        node = factory.make_Node()
+        lxd_output = make_lxd_output()
+        pcie_device = make_lxd_pcie_device()
+        lxd_output["resources"]["pci"] = {
+            "devices": [pcie_device],
+            "total": 1,
+        }
+
+        with post_commit_hooks:
+            process_lxd_results(node, json.dumps(lxd_output).encode(), 0)
+        node_device = node.current_config.nodedevice_set.get(
+            pci_address=pcie_device["pci_address"]
+        )
+        assert node_device.physical_blockdevice is None
+
+        lxd_output["resources"]["storage"]["disks"][0]["pci_address"] = (
+            pcie_device["pci_address"]
+        )
+        with post_commit_hooks:
+            process_lxd_results(node, json.dumps(lxd_output).encode(), 0)
+
+        node_device = reload_object(node_device)
+        assert HARDWARE_TYPE.STORAGE == node_device.hardware_type
+        assert node_device.physical_blockdevice is not None
+        assert (
+            node_device.physical_blockdevice.name
+            == lxd_output["resources"]["storage"]["disks"][0]["id"]
+        )
+
     def test_creates_node_device_gpu(self):
         node = factory.make_Node()
         lxd_output = make_lxd_output()
