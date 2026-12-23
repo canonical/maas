@@ -1394,6 +1394,7 @@ class TestNetplan:
                                     },
                                     {
                                         "from": "10.0.1.0/24",
+                                        "priority": 900,
                                         "table": 254,
                                         "to": "10.0.1.0/24",
                                     },
