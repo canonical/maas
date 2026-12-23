@@ -286,7 +286,12 @@ class InterfaceConfiguration:
             {"from": str(network), "table": self.table_id, "priority": 1000}
         )
         self.secondary_gateway_policies.append(
-            {"from": str(network), "to": str(network), "table": 254}
+            {
+                "from": str(network),
+                "to": str(network),
+                "table": 254,
+                "priority": 900,
+            }
         )
         if self.matching_routes:
             for route in sorted(self.matching_routes, key=attrgetter("id")):
