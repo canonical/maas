@@ -48,6 +48,7 @@ from provisioningserver.prometheus.metrics import (
     GLOBAL_LABELS,
     PROMETHEUS_METRICS,
 )
+from maasserver.rpc.connection_selector import AdaptiveConnectionSelector
 from provisioningserver.rpc import cluster, common, exceptions, region
 from provisioningserver.rpc.common import (
     ConnectionAuthStatus,
@@ -819,6 +820,7 @@ class RegionService(service.Service):
             for port in range(5250, 5260)
         ]
         self.connections = defaultdict(set)
+        self.connection_selector = AdaptiveConnectionSelector()
         self.waiters = defaultdict(set)
         self.factory = Factory.forProtocol(RegionServer)
         self.factory.service = self
@@ -841,7 +843,7 @@ class RegionService(service.Service):
             waiters.add(d)
             return d
         else:
-            connection = random.choice(conns)
+            connection = self.connection_selector.select(conns)
             return defer.succeed(connection)
 
     def _getConnectionFromIdentifiers(self, identifiers, timeout):
@@ -857,7 +859,9 @@ class RegionService(service.Service):
         for ident in identifiers:
             conns = list(self.connections[ident])
             if len(conns) > 0:
-                matched_connections.append(random.choice(conns))
+                matched_connections.append(
+                    self.connection_selector.select(conns)
+                )
         if len(matched_connections) > 0:
             return defer.succeed(matched_connections)
         else:
@@ -897,6 +901,7 @@ class RegionService(service.Service):
     def _removeConnectionFor(self, ident, connection):
         """Removes `connection` from the set of connections for `ident`."""
         self.connections[ident].discard(connection)
+        self.connection_selector.remove(connection)
         self.events.disconnected.fire(ident)
 
     def _savePorts(self, ports):
@@ -1089,7 +1094,7 @@ class RegionService(service.Service):
             )
 
         def cb_client(conns):
-            connection = random.choice(conns)
+            connection = self.connection_selector.select(conns)
             return RackClient(connection)
 
         return d.addCallbacks(cb_client, cancelled)
