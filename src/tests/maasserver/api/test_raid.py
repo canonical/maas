@@ -12,7 +12,10 @@ import pytest
 from maasserver.enum import FILESYSTEM_GROUP_TYPE, FILESYSTEM_TYPE, NODE_STATUS
 from maasserver.models.blockdevice import MIN_BLOCK_DEVICE_SIZE
 from maasserver.models.filesystem import Filesystem
-from maasserver.models.filesystemgroup import RAID, RAID_SUPERBLOCK_OVERHEAD
+from maasserver.models.filesystemgroup import (
+    get_raid_superblock_overhead,
+    RAID,
+)
 from maasserver.models.partition import MIN_PARTITION_SIZE
 from maasserver.models.partitiontable import PARTITION_TABLE_EXTRA_SPACE
 from maasserver.testing.factory import factory
@@ -317,7 +320,10 @@ class TestRaidsAPI:
             parsed_block_device_spares,
             parsed_partition_spares,
         ) = get_devices_from_raid(parsed_device)
-        assert PART_SIZE - RAID_SUPERBLOCK_OVERHEAD == parsed_device["size"]
+        assert (
+            PART_SIZE - get_raid_superblock_overhead(PART_SIZE)
+            == parsed_device["size"]
+        )
         assert uuid4 == parsed_device["uuid"]
         assert sorted(block_devices) == sorted(parsed_block_devices)
         assert sorted(partitions) == sorted(parsed_partitions)
@@ -370,7 +376,10 @@ class TestRaidsAPI:
             parsed_block_device_spares,
             parsed_partition_spares,
         ) = get_devices_from_raid(parsed_device)
-        assert PART_SIZE - RAID_SUPERBLOCK_OVERHEAD == parsed_device["size"]
+        assert (
+            PART_SIZE - get_raid_superblock_overhead(PART_SIZE)
+            == parsed_device["size"]
+        )
         assert uuid4 == parsed_device["uuid"]
         assert sorted(block_devices) == sorted(parsed_block_devices)
         assert sorted(partitions) == sorted(parsed_partitions)
@@ -426,8 +435,13 @@ class TestRaidsAPI:
             parsed_partition_spares,
         ) = get_devices_from_raid(parsed_device)
         assert (
-            7 * large_partitions[0].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == parsed_device["size"]
+            7
+            * (
+                large_partitions[0].size
+                - get_raid_superblock_overhead(bds[0].size)
+            )
+            == parsed_device["size"]
+        )
         assert sorted(block_devices) == sorted(parsed_block_devices)
         assert sorted(partitions) == sorted(parsed_partitions)
         assert spare_devices == parsed_block_device_spares
@@ -483,8 +497,13 @@ class TestRaidsAPI:
             parsed_partition_spares,
         ) = get_devices_from_raid(parsed_device)
         assert (
-            6 * large_partitions[0].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == parsed_device["size"]
+            6
+            * (
+                large_partitions[0].size
+                - get_raid_superblock_overhead(bds[0].size)
+            )
+            == parsed_device["size"]
+        )
         assert sorted(block_devices) == sorted(parsed_block_devices)
         assert sorted(partitions) == sorted(parsed_partitions)
         assert spare_devices == parsed_block_device_spares
@@ -540,8 +559,13 @@ class TestRaidsAPI:
             parsed_partition_spares,
         ) = get_devices_from_raid(parsed_device)
         assert (
-            4 * large_partitions[0].size
-        ) - RAID_SUPERBLOCK_OVERHEAD == parsed_device["size"]
+            4
+            * (
+                large_partitions[0].size
+                - get_raid_superblock_overhead(bds[0].size)
+            )
+            == parsed_device["size"]
+        )
         assert sorted(block_devices) == sorted(parsed_block_devices)
         assert sorted(partitions) == sorted(parsed_partitions)
         assert spare_devices == parsed_block_device_spares
