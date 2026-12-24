@@ -506,6 +506,32 @@ class TestZoneGenerator(_PytestDBTestCase):
         }
         self.assertEqual(expected_map, fwd._other_mapping)
 
+    def test_dnsresource_in_other_domain_is_not_added_to_node_domain(self):
+        # A DNSResource in the parent domain shares the address of a node in
+        # the child domain. The child zone must not get a record without a
+        # name for it (LP:2194044).
+        parent = factory.make_Domain(name="example.com")
+        domain = factory.make_Domain(name="r1.example.com")
+        subnet = factory.make_Subnet(cidr="10.0.0.0/24")
+        node = factory.make_Node_with_Interface_on_Subnet(
+            status=NODE_STATUS.READY, subnet=subnet, domain=domain
+        )
+        with post_commit_hooks:
+            [boot_ip] = node.get_boot_interface().claim_auto_ips()
+        factory.make_DNSResource(
+            name="ns", domain=parent, ip_addresses=[boot_ip]
+        )
+        zones = ZoneGenerator(
+            [parent, domain], subnet, serial=random.randint(0, 65535)
+        ).as_list()
+        forward = {
+            zone.domain: zone
+            for zone in zones
+            if isinstance(zone, DNSForwardZoneConfig)
+        }
+        self.assertEqual({node.hostname}, set(forward[domain.name]._mapping))
+        self.assertEqual({"ns"}, set(forward[parent.name]._mapping))
+
     def test_parent_of_default_domain_gets_glue(self):
         default_domain = Domain.objects.get_default_domain()
         default_domain.name = "maas.example.com"
