@@ -263,6 +263,8 @@ class ZoneGenerator:
             mapping = {
                 separate_fqdn(hostname, domainname=domain.name)[0]: info
                 for hostname, info in mappings[domain.id].items()
+                if hostname == domain.name
+                or hostname.endswith("." + domain.name)
             }
             # 2a. Create non-address records.  Specifically ignore any CNAME
             # records that collide with addresses in mapping.
