@@ -5627,6 +5627,48 @@ class TestMachineHandlerNewSchema:
             machine.refresh_from_db()
             assert machine.status == NODE_STATUS.READY
 
+    def test_filter_bulk_action_reports_validation_errors_per_machine(
+        self, mocker
+    ):
+        user = factory.make_admin()
+        zone = factory.make_Zone()
+        machines = [
+            factory.make_Machine(status=NODE_STATUS.READY, zone=zone)
+            for _ in range(2)
+        ]
+        off_network_machine = factory.make_Machine(
+            status=NODE_STATUS.READY, zone=zone
+        )
+        handler = MachineHandler(user, {}, None)
+        acquire = handler._action
+
+        def acquire_unless_off_network(machine, action_name, extra_params):
+            if machine.system_id == off_network_machine.system_id:
+                raise ValidationError(
+                    {"network": ["Node must be configured to use a network"]}
+                )
+            return acquire(machine, action_name, extra_params)
+
+        mocker.patch.object(
+            handler, "_action", side_effect=acquire_unless_off_network
+        )
+        params = {"action": "acquire", "extra": {}, "filter": {"zone": zone}}
+
+        response = handler.action(params)
+
+        assert response == {
+            "success_count": 2,
+            "failed_system_ids": [off_network_machine.system_id],
+            "failure_details": {
+                "Node must be configured to use a network": [
+                    off_network_machine.system_id
+                ]
+            },
+        }
+        for machine in machines:
+            machine.refresh_from_db()
+            assert machine.status == NODE_STATUS.ALLOCATED
+
     def test_filter_groups(self):
         user = factory.make_User()
         handler = MachineHandler(user, {}, None)

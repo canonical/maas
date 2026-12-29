@@ -1117,11 +1117,18 @@ class MachineHandler(NodeHandler):
         for machine in machines:
             try:
                 self._action(machine, action_name, extra_params)
-            except NodeActionError as e:
+            except (NodeActionError, ValidationError) as e:
+                # A machine that fails validation, e.g. deploying one that is
+                # not on a network, must not abort the action for the rest.
+                error = (
+                    " ".join(e.messages)
+                    if isinstance(e, ValidationError)
+                    else str(e)
+                )
                 failed_system_ids.append(machine.system_id)
-                failure_details[str(e)].append(machine.system_id)
+                failure_details[error].append(machine.system_id)
                 log.error(
-                    f"Bulk action ({action_name}) for {machine.system_id} failed: {e}"
+                    f"Bulk action ({action_name}) for {machine.system_id} failed: {error}"
                 )
             else:
                 success_count += 1
