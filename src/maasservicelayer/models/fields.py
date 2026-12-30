@@ -14,6 +14,7 @@ from pydantic import (
 from pydantic_core import core_schema, PydanticCustomError
 
 from maascommon.fields import MAC_FIELD_RE, normalise_macaddress
+from maascommon.utils.url import validate_url
 
 _T = TypeVar("_T", bound=Hashable)
 
@@ -113,12 +114,11 @@ class PackageRepoUrl(str):
     - user: between 3-32 chars, lowercase letters, numbers and hyphens
     - repo: must start with a lowercase letter or number, then lowercase letters,
           numbers, dots, hyphens and pluses.
-    OR, they are an http(s) URL.
+    OR, they are an http(s) URL, as checked by `validate_url`, which allows a
+    port and IPv4 or IPv6 addresses like the legacy API does.
     """
 
-    PPA_RE = r"^ppa:[a-z0-9\-]{3,32}/[a-z0-9]{1}[a-z0-9\.\-\+]+$"
-    URL_RE = r"^https?:\/\/\w[\w\-]+(\.[\w\-]+)+(\/([\w\-_%.#?=&+])+)*\/?$"
-    COMBINED_RE = re.compile(rf"{PPA_RE}|{URL_RE}")
+    PPA_RE = re.compile(r"ppa:[a-z0-9\-]{3,32}/[a-z0-9]{1}[a-z0-9\.\-\+]+")
 
     def __new__(cls, content):
         content = cls.validate(content)
@@ -134,13 +134,15 @@ class PackageRepoUrl(str):
         # cannot be represented through the Annotated approach; they need to define
         # their own validation via __get_pydantic_core_schema__.
         return core_schema.no_info_after_validator_function(
-            cls.validate,
-            core_schema.str_schema(pattern=cls.COMBINED_RE.pattern),
+            cls.validate, core_schema.str_schema()
         )
 
     @classmethod
     def validate(cls, value: str) -> str:
-        match = re.fullmatch(cls.COMBINED_RE, value)
-        if match is None:
-            raise ValueError("Value is not a valid PPA URL.")
+        if cls.PPA_RE.fullmatch(value):
+            return value
+        try:
+            validate_url(value)
+        except ValueError:
+            raise ValueError("Value is not a valid PPA URL.") from None
         return value

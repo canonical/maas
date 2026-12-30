@@ -60,6 +60,9 @@ class TestPackageRepositoryCreateRequest:
             ("http://foo.bar/path?id=1", False),
             ("https://foo-foo.bar/", False),
             ("https://foo.bar.foo.bar/path/to/file", False),
+            ("http://192.168.120.1:8765/mirror/ubuntu/", False),
+            ("http://foo.bar:8080/ubuntu", False),
+            ("http://foo.bar:99999/ubuntu", True),  # port out of range
             ("ftp://foo.bar", True),  # invalid protocol
             ("http:/foo.bar", True),  # missing slash
             ("http//foo.bar", True),  # missing colon

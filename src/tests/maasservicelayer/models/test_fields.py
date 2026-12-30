@@ -4,7 +4,7 @@
 from pydantic import BaseModel, ValidationError
 import pytest
 
-from maasservicelayer.models.fields import MacAddress
+from maasservicelayer.models.fields import MacAddress, PackageRepoUrl
 
 
 class TestMacAddress:
@@ -40,3 +40,37 @@ class TestMacAddress:
 
         with pytest.raises(ValidationError):
             Model(mac="nope")
+
+
+class TestPackageRepoUrl:
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "ppa:foo/bar",
+            "http://archive.ubuntu.com/ubuntu",
+            "http://192.168.120.1:8765/mirror/ubuntu/",
+            "https://mirror.example.com:8443/ubuntu",
+            "http://[2001:db8::1]:8080/ubuntu/",
+        ],
+    )
+    def test_in_pydantic_model_accepts(self, value):
+        class Model(BaseModel):
+            url: PackageRepoUrl
+
+        assert Model(url=value).url == value
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "ftp://archive.ubuntu.com/ubuntu",
+            "http://archive.ubuntu.com:99999/ubuntu",
+            "http:/archive.ubuntu.com",
+            "ppa:ab/bar",
+        ],
+    )
+    def test_in_pydantic_model_rejects(self, value):
+        class Model(BaseModel):
+            url: PackageRepoUrl
+
+        with pytest.raises(ValidationError):
+            Model(url=value)
