@@ -108,6 +108,7 @@ from maasserver.websockets.handlers.machine import MachineHandler
 from maasserver.websockets.handlers.machine import Node as node_model
 from maasserver.websockets.handlers.node import NODE_TYPE_TO_LINK_TYPE
 from maasserver.websockets.handlers.node_result import NodeResultHandler
+from maasservicelayer.services.machines_v2 import Machine as MachineListItem
 from maastemporalworker.workflow import power as power_workflow
 from maastesting.crochet import wait_for
 from maastesting.querycounter import count_queries
@@ -2252,6 +2253,22 @@ class TestMachineHandler:
         } == TestMachineHandlerUtils.dehydrate_node(
             node, handler, for_list=True
         )["vlan"]
+
+    def test_list_includes_every_machine_listing_field(self):
+        user = factory.make_User()
+        node = factory.make_Node(
+            owner=user,
+            status=NODE_STATUS.DEPLOYED,
+            ephemeral_deploy=True,
+            power_type="ipmi",
+        )
+        handler = MachineHandler(user, {}, None)
+
+        data = handler.full_dehydrate(node, for_list=True)
+
+        assert set(MachineListItem.model_fields) <= set(data)
+        assert data["ephemeral_deploy"] is True
+        assert data["power_type"] == "ipmi"
 
     def test_list_excludes_vlan_without_boot_interface(self):
         user = factory.make_User()
