@@ -2004,8 +2004,14 @@ class MachinesHandler(NodesHandler, PowersMixin):
         deployed = get_optional_param(
             request.data, "deployed", default=False, validator=StringBool
         )
-        machine = create_machine(request)
-        if can_edit_machines(request.user) and commission and not deployed:
+        will_commission = (
+            can_edit_machines(request.user) and commission and not deployed
+        )
+        # Commissioning boots the machine, so it needs an architecture to
+        # pick boot images for, even when the form would otherwise let an
+        # IPMI machine wait for enlistment to report one.
+        machine = create_machine(request, requires_arch=will_commission)
+        if will_commission:
             form = CommissionForm(
                 instance=machine, user=request.user, data=request.data
             )

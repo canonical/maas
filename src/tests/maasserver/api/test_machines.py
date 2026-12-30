@@ -503,6 +503,41 @@ class TestMachinesAPI:
         parsed_result = response.json()
         assert NODE_STATUS.NEW == parsed_result["status"]
 
+    def test_POST_ipmi_without_architecture_rejected_when_commissioning(
+        self, admin, admin_api_client, mocker, request
+    ):
+        # Regression test for LP:2144541
+        self.make_usable_osystem(request)
+        self.make_usable_architecture(mocker)
+        response = admin_api_client.post(
+            self.machines_url,
+            {
+                "power_type": "ipmi",
+                "power_parameters_power_address": factory.make_ip_address(),
+            },
+        )
+        assert http.client.BAD_REQUEST == response.status_code, (
+            response.content
+        )
+        assert "architecture" in response.json()
+        assert not Machine.objects.exists()
+
+    def test_POST_ipmi_without_architecture_allowed_without_commissioning(
+        self, admin, admin_api_client, mocker, request
+    ):
+        self.make_usable_osystem(request)
+        self.make_usable_architecture(mocker)
+        response = admin_api_client.post(
+            self.machines_url,
+            {
+                "power_type": "ipmi",
+                "power_parameters_power_address": factory.make_ip_address(),
+                "commission": False,
+            },
+        )
+        assert http.client.OK == response.status_code, response.content
+        assert NODE_STATUS.NEW == response.json()["status"]
+
     def test_GET_lists_machines(self, api_identity):
         # The api allows for fetching the list of Machines.
         machine1 = factory.make_Node()
