@@ -403,6 +403,13 @@ class MachineHandler(NodeHandler):
                 data["ip_addresses"] = self.dehydrate_all_ip_addresses(obj)
             data["is_dpu"] = obj.is_dpu
 
+        if for_list:
+            # The client replaces a machine with each list notification, so
+            # it must carry every field of the machine listing
+            # (MachinesV2Service), or the listing loses them until a reload.
+            data["ephemeral_deploy"] = obj.ephemeral_deploy
+            data["power_type"] = obj.power_type
+
         if not for_list:
             cpu_script_results = [
                 script_result
