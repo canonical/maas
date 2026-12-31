@@ -5,6 +5,8 @@ import json
 from unittest.mock import ANY, AsyncMock, Mock
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from maascommon.constants import BOOTLOADERS_DIR
 from maascommon.enums.boot_resources import (
@@ -21,6 +23,7 @@ from maascommon.workflows.bootresource import (
 from maasserver.enum import NotificationComponent
 from maasservicelayer.builders.notifications import NotificationBuilder
 from maasservicelayer.context import Context
+from maasservicelayer.db import Database
 from maasservicelayer.db.filters import QuerySpec
 from maasservicelayer.db.repositories.bootresourcefiles import (
     BootResourceFileClauseFactory,
@@ -36,13 +39,16 @@ from maasservicelayer.db.tables import (
     BootResourceSetTable,
     BootResourceTable,
 )
-from maasservicelayer.exceptions.catalog import NotFoundException
+from maasservicelayer.exceptions.catalog import (
+    AlreadyExistsException,
+    NotFoundException,
+)
 from maasservicelayer.models.bootresourcefiles import BootResourceFile
 from maasservicelayer.models.bootresources import BootResource
 from maasservicelayer.models.bootresourcesets import BootResourceSet
 from maasservicelayer.models.bootsources import BootSource
 from maasservicelayer.models.bootsourceselections import BootSourceSelection
-from maasservicelayer.services import ServiceCollectionV3
+from maasservicelayer.services import CacheForServices, ServiceCollectionV3
 from maasservicelayer.services.boot_sources import BootSourcesService
 from maasservicelayer.services.bootresourcefiles import (
     BootResourceFilesService,
@@ -954,6 +960,49 @@ class TestIntegrationImageSyncService:
             for file in product.get_latest_version().get_downloadable_files()
         }
         assert {r.sha256 for r in resources_to_download} == sha256s
+
+    @pytest.mark.allow_transactions
+    async def test_concurrent_selections_do_not_duplicate_bootloaders(
+        self,
+        fixture: Fixture,
+        db: Database,
+        db_connection: AsyncConnection,
+        test_boot_source_1: BootSource,
+        manifest: SimpleStreamsManifest,
+    ) -> None:
+        bootloaders = [
+            product_list
+            for product_list in manifest
+            if isinstance(product_list, SimpleStreamsBootloaderProductList)
+        ]
+        await db_connection.commit()
+
+        async def sync_bootloaders(connection: AsyncConnection) -> set[int]:
+            services = await ServiceCollectionV3.produce(
+                Context(connection=connection), cache=CacheForServices()
+            )
+            resources = await services.image_sync.get_files_to_download_from_product_list(
+                test_boot_source_1, bootloaders
+            )
+            return {id for r in resources for id in r.rfile_ids}
+
+        async with db.engine.connect() as late_connection:
+            # The first query fixes the snapshot of a REPEATABLE READ
+            # transaction, so this one won't see the rows created below.
+            await late_connection.execute(select(BootResourceTable))
+
+            async with db.engine.begin() as connection:
+                file_ids = await sync_bootloaders(connection)
+
+            with pytest.raises(AlreadyExistsException):
+                await sync_bootloaders(late_connection)
+
+        # Temporal retries the failed activity in a new transaction.
+        async with db.engine.begin() as connection:
+            assert await sync_bootloaders(connection) == file_ids
+
+        boot_resources = await fixture.get(BootResourceTable.name)
+        assert len(boot_resources) == len(bootloaders[0].products)
 
     async def test_cleanup_boot_resource_sets_for_selection(
         self,

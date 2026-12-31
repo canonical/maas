@@ -128,6 +128,14 @@ BootResourceTable = Table(
         nullable=True,
     ),
     UniqueConstraint("name", "architecture", "alias"),
+    # Bootloaders have no alias, so the constraint above doesn't cover them.
+    Index(
+        "maasserver_bootresource_bootloader_uniq",
+        "name",
+        "architecture",
+        unique=True,
+        postgresql_where=text("bootloader_type IS NOT NULL"),
+    ),
 )
 
 BootResourceFileTable = Table(
