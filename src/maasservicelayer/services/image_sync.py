@@ -374,6 +374,10 @@ class ImageSyncService(Service):
         boot_resource_builder = BootResourceBuilder.from_simplestreams_product(
             product
         )
+        # Selections are synced concurrently and share the same bootloaders. If
+        # another sync has just created one, this raises AlreadyExistsException
+        # and Temporal retries the activity. The existing row can't be read
+        # here because the transaction is REPEATABLE READ.
         (
             boot_resource,
             _,
