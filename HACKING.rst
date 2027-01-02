@@ -23,23 +23,22 @@ Canonical Contributor Agreement
 This step is only necessary if you intend to contribute your changes back to 
 the upstream.
 
-First, you need a ``launchpad-id``. You can get one by creating an account in
-Launchpad_. This will allow you to report issues, create your own fork of MAAS
- and to submit *Merge Proposals*.
+MAAS is developed on GitHub_, so you need a GitHub account to open pull
+requests. Bugs are tracked on Launchpad_, so you also need a Launchpad account
+if you want to report one.
 
-After creating your account, you must sign the `Canonical Contributor License Agreement`_,
+Before your first contribution, you must sign the `Canonical Contributor License Agreement`_,
 as Canonical cannot use your contribution without an explicit permission.
 
-.. _Launchpad: https://launchpad.net/
-.. _`Canonical Contributor License Agreement`: https://ubuntu.com/legal/contributors/agreement
+.. _GitHub: https://github.com/canonical/maas
+.. _Launchpad: https://bugs.launchpad.net/maas
+.. _`Canonical Contributor License Agreement`: https://canonical.com/legal/contributors
 
 
 Dependencies
 ^^^^^^^^^^^^
 
-You can grab MAAS's code manually from Launchpad but Git_ makes it
-easy to fetch the last version of the code. First of all, install
-Git::
+You need Git_ to fetch the code. If you don't have it, install it::
 
     $ sudo apt install git
 
@@ -47,7 +46,7 @@ Git::
 
 Then go into the directory where you want the code to reside and run::
 
-    $ git clone https://git.launchpad.net/maas && cd maas
+    $ git clone https://github.com/canonical/maas.git && cd maas
 
 MAAS depends on Postgres, isc-dhcp, bind9, and many other packages. To install
 everything that's needed for running and developing MAAS, run::
@@ -71,17 +70,16 @@ virtualenv located under ``.ve``.
 Git Workflow
 ^^^^^^^^^^^^
 
-You will want to adjust your git repository of lp:maas some before you start
-making changes to the code. This includes setting up your own copy of
-the repository and making your changes in branches.
+Changes are made in branches on your own fork and proposed as GitHub pull
+requests.
 
-First you will want to rename the origin remote to upstream and create a new
-origin in your namespace.
+First, fork the `MAAS repository <https://github.com/canonical/maas/fork>`_.
+Then rename the origin remote to upstream and add your fork as the new origin.
 
 ::
 
     $ git remote rename origin upstream
-    $ git remote add origin git+ssh://{launchpad-id}@git.launchpad.net/~{launchpad-id}/maas
+    $ git remote add origin git@github.com:{github-username}/maas.git
 
 Now you can make a branch and start making changes.
 
@@ -94,13 +92,20 @@ to your origin.
 
 ::
 
-    $ git commit -m "My change" -a
-    $ git push origin new-branch
+    $ git commit -m "fix(network): correct VLAN parsing" -a
+    $ git push -u origin new-branch
 
-Now you can view that branch on Launchpad and propose it to the maas
-repository.
+Now you can open a pull request from that branch against ``master`` in
+``canonical/maas``.
 
-Once the branch has been merged and your done with it you can update your
+Commit messages and pull request titles must follow `Conventional Commits`_.
+CI checks the pull request title; the types and scopes it accepts are listed in
+``.github/workflows/pr-metadata.yaml``. If you are fixing a bug, reference it in
+the pull request description, for example ``Resolves LP: #2066936``.
+
+.. _Conventional Commits: https://www.conventionalcommits.org/en/v1.0.0/
+
+Once the branch has been merged and you're done with it, you can update your
 git repository to remove the branch.
 
 ::
@@ -108,7 +113,7 @@ git repository to remove the branch.
     $ git fetch upstream
     $ git checkout master
     $ git merge upstream/master
-    $ git branch -d new-branch
+    $ git branch -D new-branch
 
 
 Running tests
@@ -121,9 +126,11 @@ To run the whole suite::
 To run tests at a lower level of granularity, pass a path to `pytest`::
 
     $ ./bin/pytest src/tests/maasserver/api/test_api.py
-    $ ./bin/pytest src/tests/maasserver/api/test_api.py::AnonymousEnlistmentAPITest
+    $ ./bin/pytest src/tests/maasserver/api/test_api.py::TestMAASAPIAnon
 
 Most tests live under ``src/tests/``, mirroring the source package layout.
+See `TESTING.md <TESTING.md>`_ for the available fixtures, pytest plugins and
+conventions for new tests.
 
 A small set of legacy tests cannot run in the main process and instead run
 in dedicated legs via ``utilities/run-py-tests-ci``: the
@@ -324,7 +331,7 @@ Database information
 
 MAAS uses Alembic_ to manage changes to the database schema.
 
-.. _Alembic https://alembic.sqlalchemy.org/
+.. _Alembic: https://alembic.sqlalchemy.org/
 
 Be sure to have a look at the Alembic documentation before you make any change.
 
@@ -343,11 +350,11 @@ You can scaffold a new alembic migration by running::
 
     $ python3 -m alembic -c src/maasservicelayer/db/alembic/alembic.ini -x db_url="postgresql+asyncpg://<username>:<password>@localhost/<maasdb>" revision -m "my new migration" --sql
 
-You can autogenerate a new alembic migration by running:
+You can autogenerate a new alembic migration by running::
 
     $ python3 -m alembic -c src/maasservicelayer/db/alembic/alembic.ini -x db_url="postgresql+asyncpg://<username>:<password>@localhost/<maasdb>" revision --autogenerate -m "my new migration"
 
-If you are using maas-test-db:
+If you are using maas-test-db::
 
     $ python3 -m alembic -c src/maasservicelayer/db/alembic/alembic.ini -x db_url="postgresql+asyncpg://postgres@/maasdb?host=/var/snap/maas-test-db/common/postgres/sockets" revision --autogenerate -m "my new migration"
 
@@ -504,38 +511,34 @@ Running Workflows
 Prerequisites
 -------------
 
-- Install tctl on your host machine:
-  ::
-
-    go install github.com/temporalio/tctl/cmd/tctl@latest
-
-- If tctl isn't found, you may need to add the go bin directory to your path:
-  ::
-
-    export GOPATH=$HOME/go
-    export PATH=$PATH:$GOROOT/bin:$GOPATH/bin
+- Install the `Temporal CLI <https://docs.temporal.io/cli/setup-cli>`_ on your
+  host machine.
+- Start the codec server as described above, so that workflow inputs and results
+  are encrypted and decoded.
 
 
 Run
 ---
 
-- On your host machine, in the same directory as your certificates, run the following 
-  specifying the MAAS IP, workflow, and parameters:
+- On your host machine, in the same directory as your certificates, run the following
+  specifying the MAAS IP, workflow, and parameters. This example evaluates an
+  existing tag, so use the ID and definition of a tag in your MAAS:
   ::
 
         MAAS_IP=10.10.0.20
         WF_NAME=tag-evaluation
-        PARAMS='{"task_queue":"foo"}'
+        PARAMS='{"tag_id": 1, "tag_definition": "//node"}'
 
-        TEMPORAL_CLI_CODEC_ENDPOINT="http://127.0.0.1:8090" \
-            TEMPORAL_CLI_TLS_CERT=cluster.pem \
-            TEMPORAL_CLI_TLS_KEY=cluster.key \
-            TEMPORAL_CLI_TLS_CA=cacerts.pem \
-            TEMPORAL_CLI_TLS_SERVER_NAME=maas \
-            tctl --ad $MAAS_IP:5271 \
-            wf run --tq region  \
-            --wt $WF_NAME \
-            -i $PARAMS
+        temporal workflow execute \
+            --address $MAAS_IP:5271 \
+            --tls-ca-path cacerts.pem \
+            --tls-cert-path cluster.pem \
+            --tls-key-path cluster.key \
+            --tls-server-name maas \
+            --codec-endpoint http://127.0.0.1:8090 \
+            --task-queue region \
+            --type $WF_NAME \
+            --input "$PARAMS"
 
 
 Security hardening
