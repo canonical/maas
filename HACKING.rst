@@ -511,38 +511,34 @@ Running Workflows
 Prerequisites
 -------------
 
-- Install tctl on your host machine:
-  ::
-
-    go install github.com/temporalio/tctl/cmd/tctl@latest
-
-- If tctl isn't found, you may need to add the go bin directory to your path:
-  ::
-
-    export GOPATH=$HOME/go
-    export PATH=$PATH:$GOROOT/bin:$GOPATH/bin
+- Install the `Temporal CLI <https://docs.temporal.io/cli/setup-cli>`_ on your
+  host machine.
+- Start the codec server as described above, so that workflow inputs and results
+  are encrypted and decoded.
 
 
 Run
 ---
 
-- On your host machine, in the same directory as your certificates, run the following 
-  specifying the MAAS IP, workflow, and parameters:
+- On your host machine, in the same directory as your certificates, run the following
+  specifying the MAAS IP, workflow, and parameters. This example evaluates an
+  existing tag, so use the ID and definition of a tag in your MAAS:
   ::
 
         MAAS_IP=10.10.0.20
         WF_NAME=tag-evaluation
-        PARAMS='{"task_queue":"foo"}'
+        PARAMS='{"tag_id": 1, "tag_definition": "//node"}'
 
-        TEMPORAL_CLI_CODEC_ENDPOINT="http://127.0.0.1:8090" \
-            TEMPORAL_CLI_TLS_CERT=cluster.pem \
-            TEMPORAL_CLI_TLS_KEY=cluster.key \
-            TEMPORAL_CLI_TLS_CA=cacerts.pem \
-            TEMPORAL_CLI_TLS_SERVER_NAME=maas \
-            tctl --ad $MAAS_IP:5271 \
-            wf run --tq region  \
-            --wt $WF_NAME \
-            -i $PARAMS
+        temporal workflow execute \
+            --address $MAAS_IP:5271 \
+            --tls-ca-path cacerts.pem \
+            --tls-cert-path cluster.pem \
+            --tls-key-path cluster.key \
+            --tls-server-name maas \
+            --codec-endpoint http://127.0.0.1:8090 \
+            --task-queue region \
+            --type $WF_NAME \
+            --input "$PARAMS"
 
 
 Security hardening
